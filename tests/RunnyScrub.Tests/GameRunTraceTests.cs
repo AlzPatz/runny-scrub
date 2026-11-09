@@ -150,6 +150,41 @@ public class GameRunTraceTests
     /// </summary>
     internal static ScoreSubmission RecordedSubmission => Replay.Value.Board.Submissions.Single();
 
+    // T16b: the same real-loop run, made once, without the trace checks.
+    private static readonly Lazy<FakeScoreBoard> GameStepBoard = new(RunAtGameStep);
+
+    /// <summary>
+    /// T16b's fixture: the one submission a real-loop run (RUNNY_SEED 12345, the manifest inputLog script) recorded at
+    /// the game's own step: <see cref="Character.Seconds"/> is left at <see cref="FixedStepClock.StepSeconds"/>, as in
+    /// a real game, so a replay integrates the same step the recording did.
+    /// </summary>
+    internal static ScoreSubmission RecordedSubmissionAtGameStep => GameStepBoard.Value.Submissions.Single();
+
+    private static FakeScoreBoard RunAtGameStep()
+    {
+        var manifest = Manifest();
+        Effects fx = new();
+        GameCamera cam = new();
+        var rng = new CountingRandom(new Mulberry32(12345));
+        var board = new FakeScoreBoard(FakeBoardMode.Completed);
+        var list = RunnyGame.Create(fx, cam, rng, new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory)), board, "ref");
+        var main = Assert.IsType<MainScene>(list[2]);
+        // Character.Seconds is not set: the game's FixedStepClock.StepSeconds.
+        var scenes = new SceneManager(list);
+        scenes.Start();
+
+        var loop = new GameLoop(scenes, new SoundManager(new FakeSoundBackend()), cam, new StepInput([], Script(manifest)));
+        loop.Effects = fx.Update;
+        loop.OnInput = main.Recorder.Record;
+
+        while (loop.Tick < LastFrame)
+        {
+            Assert.Equal(1, loop.Frame(1f / 60f, NoInput));
+        }
+
+        return board;
+    }
+
     private static Run RunReplay()
     {
         var manifest = Manifest();

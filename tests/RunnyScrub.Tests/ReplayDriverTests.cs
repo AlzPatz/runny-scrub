@@ -5,7 +5,8 @@ namespace RunnyScrub.Tests;
 /// <summary>
 /// T16: <see cref="ReplayDriver"/> against the run the real loop recorded (<see cref="GameRunTraceTests"/>: RUNNY_SEED
 /// 12345, the reference manifest inputLog of asset a-f1b0c32f32aa0209 v6 as scripted input, the submission the fake
-/// score board received), and the replay's sensitivity to one held frame.
+/// score board received), and the replay's sensitivity to one held frame. T16b: the same against a run recorded at the
+/// game's own 1/60 step, where the distance must replay exactly.
 /// </summary>
 public class ReplayDriverTests
 {
@@ -25,13 +26,40 @@ public class ReplayDriverTests
         // Character.Seconds) into x; the replay uses the game's fixed 1/60. That is 8.05e-8 s × 475 px/s ≈ 3.8e-5 px per
         // running step, ≈0.05 px over the ~1290 steps to the wall hit (GameRunTraceTests' own estimate). 0.1 px is
         // provisional (twice that estimate, not measured here); steps, platforms and the rounded score are unaffected.
+        // The real guarantee is GameStepRecordedRun_ReplaysExactly below: recorded and replayed at the same 1/60
+        // step, the distance is equal with no tolerance.
         Assert.Equal(s.Distance, r.Distance, 0.1);
+    }
+
+    [Fact]
+    public void GameStepRecordedRun_ReplaysExactly()
+    {
+        var s = GameRunTraceTests.RecordedSubmissionAtGameStep;
+
+        var r = ReplayDriver.Replay(s, Directors.Measure());
+
+        Assert.NotNull(r);
+        Assert.Equal(s.Steps, r!.Steps);
+        Assert.Equal(s.Score, r.Score);
+        Assert.Equal(s.Platforms, r.Platforms);
+        Assert.Equal(s.Seconds, r.Seconds);
+        Assert.Equal(s.Distance, r.Distance);
     }
 
     [Fact]
     public void FlippingOneHeldBit_ChangesTheDeathStepOrTheScore()
     {
-        var s = GameRunTraceTests.RecordedSubmission;
+        AssertFlippingOneHeldBitChangesTheRun(GameRunTraceTests.RecordedSubmission);
+    }
+
+    [Fact]
+    public void FlippingOneHeldBit_OnTheGameStepRun_ChangesTheDeathStepOrTheScore()
+    {
+        AssertFlippingOneHeldBitChangesTheRun(GameRunTraceTests.RecordedSubmissionAtGameStep);
+    }
+
+    private static void AssertFlippingOneHeldBitChangesTheRun(ScoreSubmission s)
+    {
         var bits = InputLogCodec.Decode(s.InputLog.Data);
 
         // The longest run of held bits (the first on ties). In the reference run: ticks 1432–1468, bits 14..50.
