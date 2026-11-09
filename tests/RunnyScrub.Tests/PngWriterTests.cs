@@ -48,6 +48,28 @@ public class PngWriterTests
     }
 
     [Fact]
+    public void ToOpaqueBytes_AlphaIs255_RgbUnchanged_RoundTripsThroughStbImageSharp()
+    {
+        // A dark, mostly transparent frame (alpha 0.18, as the splash's tick 17 under AlphaModel.Correct) plus edge cases.
+        float[] floats = [0.2f, 0.17f, 0.14f, 0.18f, 1f, 0.5f, 0f, 0f, 1.3f, -0.2f, 0.25f, 1f];
+        Vector4[] vectors = [new(0.2f, 0.17f, 0.14f, 0.18f), new(1f, 0.5f, 0f, 0f), new(1.3f, -0.2f, 0.25f, 1f)];
+        var straight = PngWriter.ToBytes(floats, 3, 1);
+
+        var opaque = PngWriter.ToOpaqueBytes(floats, 3, 1);
+
+        Assert.Equal(new byte[] { 51, 43, 36, 255, 255, 128, 0, 255, 255, 0, 64, 255 }, opaque);
+        for (var i = 0; i < opaque.Length; i++)
+        {
+            Assert.Equal(i % 4 == 3 ? (byte)255 : straight[i], opaque[i]);
+        }
+
+        Assert.Equal(opaque, PngWriter.ToOpaqueBytes(vectors, 3, 1));
+
+        var image = ImageResult.FromMemory(PngWriter.Encode(3, 1, opaque), ColorComponents.RedGreenBlueAlpha);
+        Assert.Equal(opaque, image.Data);
+    }
+
+    [Fact]
     public void ToBytes_FloatAndVectorPixelsAgree()
     {
         float[] floats = [0f, 0.5f, 1f, 1.3f, -0.2f, 0.25f, 0.75f, 1f];

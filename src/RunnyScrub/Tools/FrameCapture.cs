@@ -85,7 +85,10 @@ public sealed class FrameCapture
             var width = (int)data.Width;
             var height = (int)data.Height;
             // Rows are written in the order received (assumed top row first).
-            var bytes = PngWriter.ToBytes(data.Pixels, width, height);
+            // Opaque: the window copy ignores alpha, and the reference frames are the canvas over the black page
+            // (pagestyle.css:1, premultipliedAlpha:true at graphics.js:339), so tick_N.png holds what the window shows.
+            // With the pipeline's alpha kept, a dark 0.18-alpha frame reads as light grey over a light background.
+            var bytes = PngWriter.ToOpaqueBytes(data.Pixels, width, height);
             foreach (var tick in ticks)
             {
                 PngWriter.Write(Path.Combine(_settings.Directory!, $"tick_{tick}.png"), width, height, bytes);

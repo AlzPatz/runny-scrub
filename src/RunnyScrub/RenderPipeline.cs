@@ -385,6 +385,10 @@ public sealed class RenderPipeline
                     q.CustomShader(_pp, _gameRT, pp.WithWave ? _swGradRT : _whitePixel, null, null, _ppRT);
                     break;
                 case RenderPass.Combine combine:
+                    // graphics.js:1654-1655 clears the alt framebuffer's colour and depth before the combine draw. The
+                    // alt targets are created with autoClear false and nothing else clears their depth, so it is
+                    // cleared here; colour is not (the full-screen combine overwrites every texel).
+                    q.ClearDepth(Resolve(combine.Write));
                     q.CustomShader(_combine, _ppRT, Resolve(combine.Read), null, null, Resolve(combine.Write));
                     break;
                 case RenderPass.CrtLit crtLit:

@@ -14,7 +14,7 @@ namespace RunnyScrub;
 /// Every frame the
 /// <see cref="PassPlanner"/> lists the effects passes for the step's <see cref="RenderState"/> and the
 /// <see cref="RenderPipeline"/> runs them: the world into gameRT (cleared black), then pp, the frame-feedback combine (ping-pong
-/// alt[0]/alt[1]), the CRT (crtlit then the curved mesh) when it is on, and the GUI drawn last over the CRT output
+/// alt[0]/alt[1], advanced once per completed fixed step by the <see cref="FeedbackClock"/>, not per rendered frame), the CRT (crtlit then the curved mesh) when it is on, and the GUI drawn last over the CRT output
 /// (only an ALL-mode shockwave pass may follow it). Frame capture reads the pipeline's 800×600 outRT before any
 /// window copy (<see cref="Present"/>). The window is resizable and the 800×600 picture is scaled into it "sharp
 /// bilinear", keeping 4:3 with black bars (<see cref="WindowLayout"/>). F11 or Alt+Enter toggles borderless fullscreen
@@ -59,8 +59,9 @@ public sealed class RunnyApp : IApplication
     private Yak2DSpriteRenderer _renderer = null!;
     // The effects pipeline's targets and stages; its OutRT is the 800x600 frame capture reads and the window gets.
     private readonly RenderPipeline _pipeline = new();
-    // The combine ping-pong index: write alt[_ping], read alt[1 - _ping]; flipped by the plan only when combine runs.
-    private int _ping;
+    // The frame feedback's clock: the combine pass and the ping-pong index advance once per completed fixed step
+    // (graphics.js:1855-1869 swaps once per rAF, and the reference steps one rAF per 1/60 s), not per rendered frame.
+    private readonly FeedbackClock _feedback = new();
     // GameLoop.Tick counts completed fixed steps; tick N is the state after N steps (tick 60 = one second of logic).
     private readonly FrameCapture _capture = new(CaptureSettings.FromEnvironment());
     // OutRT (800x600, Point sampler) is copied nearest-pixel into _prescaled (800N x 600N, Linear sampler), and
@@ -452,10 +453,14 @@ public sealed class RunnyApp : IApplication
     {
         // The passes of graphics.js:1103-1329 for the drawn step's effect state: world → gameRT, pp, combine, CRT, and
         // the GUI last over the effects (renderGUIOverEffects is true in every state).
-        var plan = PassPlanner.Plan(_effects.State, _ping);
-        _pipeline.Render(queue, plan, _worldStage, _guiStage, _swStage, _camera);
-        // graphics.js:1855-1869: the ping-pong index flips per rendered frame, only when combine ran.
-        _ping = plan.NextPing;
+        // The feedback advances once per completed fixed step (graphics.js:1855-1869, one swap per rAF; yak2d draws on
+        // a loop decoupled from the update): a render with no new step re-runs the same plan at the same index, a render
+        // after k steps runs k plans (capped), see FeedbackClock. Splash, main and game all go through this path.
+        foreach (var plan in _feedback.PlansForRender(_effects.State, _loop.Tick))
+        {
+            _pipeline.Render(queue, plan, _worldStage, _guiStage, _swStage, _camera);
+        }
+
         Present(queue, _capture, _pipeline.OutRT, _prescaled, _letterbox, windowRenderTarget);
     }
 

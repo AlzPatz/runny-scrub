@@ -259,7 +259,8 @@ public class PipelineOrderTests
         Assert.Contains(new RenderPass.CrtLit(PassTarget.Alt1), plan1.Passes);
         Assert.Equal(0, plan1.NextPing);
 
-        // Fed back frame after frame, as RunnyApp.Rendering does: 0, 1, 0, 1, ...
+        // Fed back step after step, as RunnyApp.Rendering does once per completed fixed step through FeedbackClock:
+        // 0, 1, 0, 1, ...
         var ping = 0;
         var seen = new List<int>();
         for (var frame = 0; frame < 4; frame++)
@@ -282,6 +283,87 @@ public class PipelineOrderTests
             Assert.Equal(p, plan.NextPing);
             Assert.Contains(new RenderPass.Copy(PassTarget.PpRT, PassTarget.OutRT), plan.Passes);
         }
+    }
+
+    [Fact]
+    public void FeedbackClock_MainCrtOn_AdvancesOncePerStep_NotPerRender()
+    {
+        // The main screen (CRT on, combine on): the same clock serves splash, main and game in RunnyApp.Rendering.
+        var state = Main(wave: false);
+        Assert.True(state.CrtOn);
+        Assert.True(state.CombineOn);
+
+        var clock = new FeedbackClock();
+        Assert.Equal(0, clock.Ping);
+        Assert.Equal(0, clock.RenderedTick);
+
+        // k = 0 (no step since the last render): one plan at the same index, the index unchanged.
+        var again = clock.PlansForRender(state, 0);
+        var only = Assert.Single(again);
+        Assert.Contains(new RenderPass.Combine(Read: PassTarget.Alt1, Write: PassTarget.Alt0), only.Passes);
+        Assert.Contains(new RenderPass.CrtLit(PassTarget.Alt0), only.Passes);
+        Assert.Equal(0, clock.Ping);
+        Assert.Equal(0, clock.RenderedTick);
+
+        // k = 3: three plans whose Combine read/write alternate; the index flips three times (0 → 1).
+        var three = clock.PlansForRender(state, 3);
+        Assert.Equal(3, three.Count);
+        var combines = three.Select(p => Assert.Single(p.Passes.OfType<RenderPass.Combine>())).ToArray();
+        Assert.Equal(
+            new[]
+            {
+                new RenderPass.Combine(PassTarget.Alt1, PassTarget.Alt0),
+                new RenderPass.Combine(PassTarget.Alt0, PassTarget.Alt1),
+                new RenderPass.Combine(PassTarget.Alt1, PassTarget.Alt0),
+            },
+            combines);
+        Assert.Equal(new[] { 1, 0, 1 }, three.Select(p => p.NextPing).ToArray());
+        Assert.Equal(1, clock.Ping);
+        Assert.Equal(3, clock.RenderedTick);
+
+        // Re-rendering step 3 twice more (k = 0): the last advance's plan again (it reads alt[1], which nothing has
+        // written since, and rewrites alt[0] with the same values), index unchanged.
+        for (var i = 0; i < 2; i++)
+        {
+            var same = Assert.Single(clock.PlansForRender(state, 3));
+            Assert.Equal(three[2].Passes.ToArray(), same.Passes.ToArray());
+            Assert.Contains(new RenderPass.Combine(Read: PassTarget.Alt1, Write: PassTarget.Alt0), same.Passes);
+            Assert.Equal(1, clock.Ping);
+            Assert.Equal(3, clock.RenderedTick);
+        }
+
+        // A tick behind the rendered one counts as 0 steps.
+        Assert.Single(clock.PlansForRender(state, 2));
+        Assert.Equal(1, clock.Ping);
+        Assert.Equal(3, clock.RenderedTick);
+
+        // k above the cap: MaxAdvancesPerRender plans, and the clock catches up to the tick.
+        var stalled = clock.PlansForRender(state, 3 + FeedbackClock.MaxAdvancesPerRender + 7);
+        Assert.Equal(FeedbackClock.MaxAdvancesPerRender, stalled.Count);
+        Assert.Equal(3 + FeedbackClock.MaxAdvancesPerRender + 7, clock.RenderedTick);
+        // Every capped advance flips the index: MaxAdvancesPerRender (10, even) flips from 1 leave 1.
+        Assert.All(stalled, p => Assert.Single(p.Passes.OfType<RenderPass.Combine>()));
+        Assert.Equal(FeedbackClock.MaxAdvancesPerRender % 2 == 0 ? 1 : 0, clock.Ping);
+    }
+
+    [Fact]
+    public void FeedbackClock_CombineOff_NeverFlips()
+    {
+        // Blur 0 turns combine off: no Combine pass, so advancing never moves the index.
+        var fx = new Effects();
+        fx.SetCurrentEffectsState(Zero4, One4, 100, 75, 0.0, false);
+        fx.Update();
+        Assert.False(fx.State.CombineOn);
+
+        var clock = new FeedbackClock();
+        foreach (var tick in new[] { 1, 1, 4, 5, 40 })
+        {
+            var plans = clock.PlansForRender(fx.State, tick);
+            Assert.All(plans, p => Assert.DoesNotContain(p.Passes, x => x is RenderPass.Combine));
+            Assert.Equal(0, clock.Ping);
+        }
+
+        Assert.Equal(40, clock.RenderedTick);
     }
 
     [Fact]

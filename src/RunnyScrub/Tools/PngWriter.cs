@@ -37,6 +37,36 @@ public static class PngWriter
         return bytes;
     }
 
+    /// <summary>
+    /// Normalised RGBA floats (4 per pixel) to bytes as <see cref="ToBytes(float[], int, int)"/>, but every alpha byte
+    /// 255: the image as the window shows it (the window copy ignores alpha).
+    /// </summary>
+    public static byte[] ToOpaqueBytes(float[] pixels, int width, int height)
+    {
+        var bytes = ToBytes(pixels, width, height);
+        for (var i = 3; i < bytes.Length; i += 4)
+        {
+            bytes[i] = 255;
+        }
+
+        return bytes;
+    }
+
+    /// <summary>
+    /// <see cref="ToOpaqueBytes(float[], int, int)"/> for one Vector4 per pixel (TextureData.Pixels is read through
+    /// whichever overload its type selects, as <see cref="ToBytes(Vector4[], int, int)"/>).
+    /// </summary>
+    public static byte[] ToOpaqueBytes(Vector4[] pixels, int width, int height)
+    {
+        var bytes = ToBytes(pixels, width, height);
+        for (var i = 3; i < bytes.Length; i += 4)
+        {
+            bytes[i] = 255;
+        }
+
+        return bytes;
+    }
+
     /// <summary>Normalised RGBA pixels (one Vector4 per pixel) to bytes.</summary>
     public static byte[] ToBytes(Vector4[] pixels, int width, int height)
     {
