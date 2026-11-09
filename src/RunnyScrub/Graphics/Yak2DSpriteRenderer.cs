@@ -39,8 +39,12 @@ public sealed class Yak2DSpriteRenderer
         }
     }
 
-    /// <summary>Submits the quads of one <see cref="SpriteBatch.Flush"/> to the draw stage, all on layer 0.</summary>
-    public void Submit(IDrawing drawing, IDrawStage stage, IReadOnlyList<SpriteQuad> quads)
+    /// <summary>
+    /// Submits the quads of one <see cref="SpriteBatch.Flush"/>, all on layer 0: <see cref="SpriteSpace.World"/> quads
+    /// to <paramref name="worldStage"/>, <see cref="SpriteSpace.Gui"/> quads to <paramref name="guiStage"/>. Flush's
+    /// unique decreasing depths stay valid within each stage.
+    /// </summary>
+    public void Submit(IDrawing drawing, IDrawStage worldStage, IDrawStage guiStage, IReadOnlyList<SpriteQuad> quads)
     {
         foreach (var quad in quads)
         {
@@ -75,7 +79,7 @@ public sealed class Yak2DSpriteRenderer
                 Layer = 0,
             };
 
-            drawing.Draw(stage, ref request, false);
+            drawing.Draw(quad.Space == SpriteSpace.World ? worldStage : guiStage, ref request, false);
         }
     }
 }

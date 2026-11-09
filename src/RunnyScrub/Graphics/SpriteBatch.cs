@@ -36,10 +36,23 @@ public sealed class SpriteBatch(IReadOnlyDictionary<string, BitmapFont> fonts)
 {
     private readonly List<Request> _world = [];
     private readonly List<Request> _gui = [];
+    private Vector2 _cameraPosition = Vector2.Zero;
+    private float _cameraZoom = 1f;
 
     /// <summary>
-    /// World sprite, from <c>requestDraw</c> (<c>graphics.js</c>; the validate and convert_to_screen_space flags are
-    /// not ported). (x, y) is the centre, w and h full sizes, rotDeg degrees counter-clockwise (<c>fx/sprite.vert</c>),
+    /// The render camera that <see cref="DrawScreenToWorld"/> converts with. <see cref="StepDrawList.ReplayInto"/>
+    /// sets it from the list's <see cref="StepDrawList.CameraPosition"/>/<see cref="StepDrawList.CameraZoom"/> before
+    /// replaying. Defaults to (0,0), zoom 1.
+    /// </summary>
+    public void SetCamera(Vector2 position, float zoom)
+    {
+        _cameraPosition = position;
+        _cameraZoom = zoom;
+    }
+
+    /// <summary>
+    /// World sprite, from <c>requestDraw</c> (<c>graphics.js</c>; the validate flag is not ported, and the
+    /// convert_to_screen_space = true path is <see cref="DrawScreenToWorld"/>). (x, y) is the centre, w and h full sizes, rotDeg degrees counter-clockwise (<c>fx/sprite.vert</c>),
     /// depth the JS depth (larger is further back), colour premultiplied (r·a, g·a, b·a, a), UVs top-left origin and
     /// unflipped (u0 &gt; u1 mirrors). Dropped when a = 0.
     /// </summary>
@@ -55,6 +68,26 @@ public sealed class SpriteBatch(IReadOnlyDictionary<string, BitmapFont> fonts)
         var centre = CoordinateHelper.WorldToScreen(new Vector2(x, y));
         var radians = CoordinateHelper.WorldDegreesToYakRadians(rotDeg);
         _world.Add(Build(tex, SpriteSpace.World, centre, w, h, radians, depth, tint, u0, v0, u1, v1));
+    }
+
+    /// <summary>
+    /// World sprite placed by screen position, from <c>requestDraw(..., convert_to_screen_space = true)</c>
+    /// (<c>graphics.js:2550-2558</c>): (x, y) is a top-left-origin, y-down screen point mapped to the world with
+    /// <see cref="CoordinateHelper.ScreenTopLeftToWorld(float, float, Vector2, float)"/> under the camera set by
+    /// <see cref="SetCamera"/>, and w, h are scaled by 1/zoom. The JS's <c>rotation -= camera_rotation</c> is a no-op
+    /// (the camera rotation is always 0), so rotDeg passes through. The result is an ordinary World-space request,
+    /// sorted with the world sprites. Used by raindrops (<c>environment.js:686</c>) and the screen-space shockwaves
+    /// (<c>graphics.js:2099-2108</c>, a later ticket). <c>requestDrawString(true, …)</c> is never called by the game,
+    /// so there is no text variant.
+    /// </summary>
+    public void DrawScreenToWorld(
+        string tex, float x, float y, float w, float h, float rotDeg, float depth,
+        float r, float g, float b, float a, float u0, float v0, float u1, float v1)
+    {
+        var p = CoordinateHelper.ScreenTopLeftToWorld(x, y, _cameraPosition, _cameraZoom);
+        Draw(tex, p.X, p.Y,
+            CoordinateHelper.ScreenSizeToWorld(w, _cameraZoom), CoordinateHelper.ScreenSizeToWorld(h, _cameraZoom),
+            rotDeg, depth, r, g, b, a, u0, v0, u1, v1);
     }
 
     /// <summary>

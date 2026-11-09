@@ -51,11 +51,34 @@ public static class CoordinateHelper
 
     /// <summary>
     /// Mouse game pixels (window pixels = game pixels: the window is fixed 800×600 (T17 adds scaling); top-left
-    /// origin) to game world: mx − 400, 300 − my (zoom 1, camera at the origin).
+    /// origin) to game world: mx − 400, 300 − my (zoom 1, camera at the origin). This is the zoom-1, camera-(0,0)
+    /// special case of <see cref="ScreenTopLeftToWorld(float, float, Vector2, float)"/>.
     /// </summary>
     public static Vector2 MouseToWorld(float mx, float my) => new(mx - HalfWidth, HalfHeight - my);
 
     public static Vector2 MouseToWorld(Vector2 mouse) => MouseToWorld(mouse.X, mouse.Y);
+
+    /// <summary>
+    /// Screen point (top-left origin, y down, 800×600 game pixels) to game world under a camera at
+    /// <paramref name="cameraPosition"/> with <paramref name="zoom"/>: <c>returnWorldPoint</c> (<c>graphics.js:200-210</c>):
+    /// x − 400, −(y − 300), both × 1/zoom (<c>camera_one_over_zoom</c>, <c>graphics.js:253</c>), then + camera.
+    /// The JS's <c>rotateSelf(camera_rotation)</c> step is omitted: the camera rotation is always 0 (GameCamera has no
+    /// rotation; <c>splashscreen.js:16</c> is the only setCameraRot call and sets 0). Pure maths, no yak2d call.
+    /// </summary>
+    public static Vector2 ScreenTopLeftToWorld(float x, float y, Vector2 cameraPosition, float zoom)
+    {
+        var oneOverZoom = 1f / zoom;
+        return new Vector2(
+            (x - HalfWidth) * oneOverZoom + cameraPosition.X,
+            -(y - HalfHeight) * oneOverZoom + cameraPosition.Y);
+    }
+
+    /// <summary><see cref="ScreenTopLeftToWorld(float, float, Vector2, float)"/> with a <see cref="GameCamera"/>'s position and zoom.</summary>
+    public static Vector2 ScreenTopLeftToWorld(float x, float y, GameCamera camera) =>
+        ScreenTopLeftToWorld(x, y, camera.Position, camera.Zoom);
+
+    /// <summary>A screen size to world units: size × 1/zoom (<c>graphics.js:2556-2557</c>, <c>width *= camera_one_over_zoom</c>).</summary>
+    public static float ScreenSizeToWorld(float size, float zoom) => size * (1f / zoom);
 
     /// <summary>Game world to mouse game pixels: wx + 400, 300 − wy.</summary>
     public static Vector2 WorldToMouse(float wx, float wy) => new(wx + HalfWidth, HalfHeight - wy);

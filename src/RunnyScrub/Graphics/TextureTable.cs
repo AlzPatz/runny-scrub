@@ -3,8 +3,10 @@ namespace RunnyScrub.Graphics;
 /// <summary>
 /// Every texture the draw layer can name, keyed by the JS loader name so scene code ports with the same strings.
 /// Values are file names relative to the texture root (<see cref="RunnyApp.TextureFolderRoot"/>), without ".png".
-/// <c>system/noise.png</c> and <c>system/explode_displace.png</c> are effect inputs (later tickets), not sprite
-/// textures, so they are not listed here.
+/// 38 entries: the 16 <c>game.js:26-42</c> names, the four system images of <c>core.js:109-165</c> (noise,
+/// whitepixel, blackpixel, shockwave = explode_displace) and the 18 font pages. Every entry is loaded through the
+/// same POT sampler rule (<see cref="TextureSampling.ForSize"/>). In the JS, noise and explode_displace get their own
+/// samplers (<c>graphics.js:559-577</c>); the effects tickets bind them with those when used as shader inputs.
 /// </summary>
 public static class TextureTable
 {
@@ -28,9 +30,12 @@ public static class TextureTable
         ["deadmsg"] = "deadmsg",
         ["test"] = "test",
 
-        // Built-in 1×1 pixels (core.js:124-150), loaded from the legacy system pngs.
+        // System images (core.js:109-165), loaded from the legacy system pngs: noise (core.js:114-115), the
+        // 1×1 pixels (core.js:124-150) and the shockwave gradient (core.js:157).
+        ["noise"] = "system/noise",
         ["whitepixel"] = "system/white_1x1",
         ["blackpixel"] = "system/black_1x1",
+        ["shockwave"] = "system/explode_displace",
 
         // Font pages "<font>_<page>" (game.js:18-23 page counts), linked under the texture root by the csproj.
         ["minstrel_22_0"] = "fonts/minstrel_22_0",

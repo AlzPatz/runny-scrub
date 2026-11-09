@@ -76,6 +76,35 @@ public class SpriteQuadTests
     }
 
     [Fact]
+    public void ScreenToWorld_Raindrop_AtZoom07()
+    {
+        var batch = NewBatch();
+        batch.SetCamera(new Vector2(45768f, 64f), 0.7f);
+        batch.DrawScreenToWorld("raindrop", 100f, 50f, 2f, 32f, 0f, 0.5f, 1f, 1f, 1f, 1f, 0f, 0f, 1f, 1f);
+        var q = Single(batch);
+
+        // graphics.js:200-210 (returnWorldPoint) and :2550-2557 (size × camera_one_over_zoom), computed here.
+        var inv = 1f / 0.7f;
+        var cx = 45768f + (100f - 400f) * inv;
+        var cy = 64f - (50f - 300f) * inv;
+        var hw = 0.5f * 2f * inv;
+        var hh = 0.5f * 32f * inv;
+        // A float at magnitude 45768 has an ulp of about 0.004, so compare world corners within 1e-2.
+        const float tol = 1e-2f;
+        Vector2[] expected = [new(cx - hw, cy + hh), new(cx + hw, cy + hh), new(cx - hw, cy - hh), new(cx + hw, cy - hh)];
+
+        Assert.Equal(SpriteSpace.World, q.Space);
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.InRange(q.Positions[i].X, expected[i].X - tol, expected[i].X + tol);
+            Assert.InRange(q.Positions[i].Y, expected[i].Y - tol, expected[i].Y + tol);
+        }
+
+        Assert.Equal(new Vector2(0f, 0f), q.TexCoords[0]);
+        Assert.Equal(new Vector2(1f, 1f), q.TexCoords[3]);
+    }
+
+    [Fact]
     public void Mirrored_SwapsLeftAndRightUvs()
     {
         var batch = NewBatch();

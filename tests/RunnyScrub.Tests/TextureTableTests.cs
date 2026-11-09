@@ -25,10 +25,11 @@ public class TextureTableTests
     {
         Assert.Equal(16, GameJsNames.Length);
         Assert.Equal(18, PageNames.Length);
-        var expected = GameJsNames.Concat(new[] { "whitepixel", "blackpixel" }).Concat(PageNames)
+        // core.js:109-165 system images: noise, black/white 1×1, explode_displace (as "shockwave").
+        var expected = GameJsNames.Concat(new[] { "noise", "whitepixel", "blackpixel", "shockwave" }).Concat(PageNames)
             .Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(36, TextureTable.Files.Count);
+        Assert.Equal(38, TextureTable.Files.Count);
         Assert.Equal(expected, TextureTable.Files.Keys.Order(StringComparer.Ordinal).ToArray());
     }
 
@@ -44,6 +45,8 @@ public class TextureTableTests
         Assert.Equal("lightning_point_new", TextureTable.Files["lightning_point"]);
         Assert.Equal("system/white_1x1", TextureTable.Files["whitepixel"]);
         Assert.Equal("system/black_1x1", TextureTable.Files["blackpixel"]);
+        Assert.Equal("system/noise", TextureTable.Files["noise"]);
+        Assert.Equal("system/explode_displace", TextureTable.Files["shockwave"]);
         Assert.Equal("fonts/minstrel_96_7", TextureTable.Files["minstrel_96_7"]);
         Assert.Equal("assets/textures/system/splash1.png", TextureTable.PathUnderRoot("assets/textures", "ppsplash"));
     }
@@ -57,14 +60,26 @@ public class TextureTableTests
             GameFonts.PageTextureNames(fonts).Order(StringComparer.Ordinal).ToArray());
     }
 
-    [Fact]
-    public void ForSize_PowerOfTwo_IsLinearMipmappedWrapped()
+    [Theory]
+    // The POT sizes of the runny textures (survey §5): crtShadowMask/droplet 64×16 (Q19), lightning_segment 64×2,
+    // 64², 256², 512², spritesheet 1024², raindrop 2×32, searchlight 64×256, rsTitle 512×256; and the list's ends.
+    [InlineData(64, 16)]
+    [InlineData(64, 2)]
+    [InlineData(64, 64)]
+    [InlineData(256, 256)]
+    [InlineData(512, 512)]
+    [InlineData(1024, 1024)]
+    [InlineData(2, 32)]
+    [InlineData(64, 256)]
+    [InlineData(512, 256)]
+    [InlineData(2, 8192)]
+    public void ForSize_PowerOfTwo_IsLinearMipmappedWrapped(int width, int height)
     {
-        Assert.Equal(new TextureSampling(true, true, true), TextureSampling.ForSize(256, 256));
-        Assert.Equal(new TextureSampling(true, true, true), TextureSampling.ForSize(2, 8192));
+        Assert.Equal(new TextureSampling(true, true, true), TextureSampling.ForSize(width, height));
     }
 
     [Theory]
+    [InlineData(800, 600)]
     [InlineData(300, 200)]
     [InlineData(1, 1)]
     [InlineData(256, 300)]
@@ -73,6 +88,23 @@ public class TextureTableTests
     {
         // The legacy isPowerOfTwo has no 1 and stops at 8192.
         Assert.Equal(new TextureSampling(false, false, false), TextureSampling.ForSize(width, height));
+    }
+
+    [Fact]
+    public void EveryTableTexture_SamplerFollowsItsPngHeader()
+    {
+        // The NPOT images: the two 800×600 screens and the 1×1 pixels (1 is not in the legacy POT list). Everything
+        // else, shadowmask and rainsplash (64×16) included, is POT and so Linear (Q19).
+        var point = new HashSet<string>(StringComparer.Ordinal) { "ppsplash", "deadmsg", "whitepixel", "blackpixel" };
+        foreach (var name in TextureTable.Files.Keys)
+        {
+            var path = Path.Combine(
+                AppContext.BaseDirectory,
+                TextureTable.PathUnderRoot(RunnyApp.TextureFolderRoot, name).Replace('/', Path.DirectorySeparatorChar));
+            var (width, height) = PngHeader.ReadSize(path);
+            var linear = TextureSampling.ForSize(width, height).Linear;
+            Assert.True(linear != point.Contains(name), $"{name} is {width}×{height}, Linear = {linear}");
+        }
     }
 
     [Fact]

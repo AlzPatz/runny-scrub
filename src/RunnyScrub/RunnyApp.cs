@@ -10,8 +10,9 @@ namespace RunnyScrub;
 /// <summary>
 /// The yak2d application shell: a fixed 800×600 window titled "Runny Scrub" (scaling, resizing and fullscreen come in
 /// T17), black clear, a fixed 60 Hz logic step in the original update order (<see cref="GameLoop"/>), the last step's
-/// draw list redrawn every frame. The scene is drawn into an 800×600 offscreen target, which frame capture reads and
-/// which is copied straight to the window. Without <c>RUNNY_DEBUG=1</c> the app runs the <see cref="EmptyScene"/>; with
+/// draw list redrawn every frame. World sprites and GUI sprites go to two draw stages; both are drawn into one
+/// 800×600 offscreen target (world first, a depth clear, then GUI over it), which frame capture reads and which is
+/// copied straight to the window. Without <c>RUNNY_DEBUG=1</c> the app runs the <see cref="EmptyScene"/>; with
 /// it, the <see cref="SmokeScene"/> and Tab cycling (<see cref="DebugSettings"/>). If the audio device can't start,
 /// the game runs silent (<see cref="SoundStartup"/>). The global random stream is a <see cref="Mulberry32"/> seeded
 /// from RUNNY_SEED, else from the OS (<see cref="SeedSettings"/>), before any scene exists.
@@ -29,7 +30,9 @@ public sealed class RunnyApp : IApplication
     private SceneManager _scenes = null!;
     private GameLoop _loop = null!;
     private IRandomSource _random = null!;
-    private IDrawStage _stage = null!;
+    // World sprites and GUI sprites: separate stages, because T4 sends them to different targets (effects-fit §1).
+    private IDrawStage _worldStage = null!;
+    private IDrawStage _guiStage = null!;
     private ICamera2D _camera = null!;
     private IReadOnlyDictionary<string, BitmapFont> _fonts = null!;
     private SpriteBatch _sprites = null!;
@@ -141,7 +144,8 @@ public sealed class RunnyApp : IApplication
     {
         _renderer = new Yak2DSpriteRenderer();
         _renderer.LoadTextures(services.Surfaces, TextureFolderRoot);
-        _stage = services.Stages.CreateDrawStage();
+        _worldStage = services.Stages.CreateDrawStage();
+        _guiStage = services.Stages.CreateDrawStage();
         // Virtual resolution 800x600, zoom 1: yak2d world/screen then matches the game's world pixels.
         _camera = services.Cameras.CreateCamera2D((uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, 1f);
         _offscreen = services.Surfaces.CreateRenderTarget(
@@ -191,16 +195,21 @@ public sealed class RunnyApp : IApplication
     {
         // The last step's requests, redrawn every frame (a frame with no step draws the same list again).
         _loop.Requests.ReplayInto(_sprites);
-        _scenes.Current.Draw(new SceneDrawContext(drawing, input, _stage, _sound));
-        // The scene's sprite and text requests, sorted and given unique depths, go out after it has drawn.
-        _renderer.Submit(drawing, _stage, _sprites.Flush());
+        _scenes.Current.Draw(new SceneDrawContext(drawing, input, _worldStage, _sound));
+        // The scene's sprite and text requests, sorted and given unique depths, go out after it has drawn: world
+        // quads to the world stage, GUI quads to the GUI stage.
+        _renderer.Submit(drawing, _worldStage, _guiStage, _sprites.Flush());
     }
 
     public void Rendering(IRenderQueue queue, IRenderTarget windowRenderTarget)
     {
         queue.ClearColour(_offscreen, ClearColour);
         queue.ClearDepth(_offscreen);
-        queue.Draw(_stage, _camera, _offscreen);
+        queue.Draw(_worldStage, _camera, _offscreen);
+        // Both stages still target the one offscreen; T4 (effects-fit §1 row 1) splits the targets. The depth clear
+        // between them is the JS GUI pass's gl.clear(DEPTH_BUFFER_BIT) (graphics.js:1601): GUI always over world.
+        queue.ClearDepth(_offscreen);
+        queue.Draw(_guiStage, _camera, _offscreen);
         // Capture reads the 800x600 _offscreen before the window copy.
         _capture.Rendering(queue, _offscreen);
         // The window is 800x600 too: a straight copy.

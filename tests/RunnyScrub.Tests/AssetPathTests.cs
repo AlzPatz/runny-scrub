@@ -21,7 +21,7 @@ public class AssetPathTests
         // Yak2DSpriteRenderer loads each entry as Path.Combine(TextureFolderRootName, file + ".png"); font pages come
         // from the csproj's extra assets/textures/fonts/ link, white/black pixels and the splash from
         // assets/textures/system/.
-        Assert.Equal(36, TextureTable.Files.Count);
+        Assert.Equal(38, TextureTable.Files.Count);
         var missing = TextureTable.Files.Keys
             .Select(name => UnderBase(TextureTable.PathUnderRoot(RunnyApp.TextureFolderRoot, name)))
             .Where(path => !File.Exists(path))

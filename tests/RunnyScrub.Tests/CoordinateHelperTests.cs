@@ -64,6 +64,45 @@ public class CoordinateHelperTests
         Assert.Equal(world, CoordinateHelper.MouseToWorld(CoordinateHelper.WorldToMouse(world)));
     }
 
+    // A float at magnitude 45768 has an ulp of about 0.004; 1e-2 covers the sum of the scaled offset and the camera.
+    private const float WorldTolerance = 1e-2f;
+
+    public static TheoryData<float, float, float, float> Zoom07Camera45768_64Cases => new()
+    {
+        // returnWorldPoint (graphics.js:200-210): (x − 400, −(y − 300)) / zoom + camera.
+        { 0f, 0f, 45768f - 400f / 0.7f, 64f + 300f / 0.7f },
+        { 800f, 600f, 45768f + 400f / 0.7f, 64f - 300f / 0.7f },
+        { 400f, 300f, 45768f, 64f },
+    };
+
+    [Theory]
+    [MemberData(nameof(Zoom07Camera45768_64Cases))]
+    public void ScreenTopLeftToWorld_Zoom07_Camera45768_64(float sx, float sy, float wx, float wy)
+    {
+        var world = CoordinateHelper.ScreenTopLeftToWorld(sx, sy, new Vector2(45768f, 64f), 0.7f);
+        Assert.InRange(world.X, wx - WorldTolerance, wx + WorldTolerance);
+        Assert.InRange(world.Y, wy - WorldTolerance, wy + WorldTolerance);
+
+        var camera = new GameCamera { Position = new Vector2(45768f, 64f), Zoom = 0.7f };
+        Assert.Equal(world, CoordinateHelper.ScreenTopLeftToWorld(sx, sy, camera));
+    }
+
+    [Theory]
+    [MemberData(nameof(MouseToWorldCases))]
+    public void ScreenTopLeftToWorld_Zoom1_CameraOrigin_MatchesMouseToWorld(float mx, float my, float wx, float wy)
+    {
+        Assert.Equal(new Vector2(wx, wy), CoordinateHelper.ScreenTopLeftToWorld(mx, my, Vector2.Zero, 1f));
+        Assert.Equal(CoordinateHelper.MouseToWorld(mx, my), CoordinateHelper.ScreenTopLeftToWorld(mx, my, Vector2.Zero, 1f));
+    }
+
+    [Fact]
+    public void ScreenSizeToWorld_Zoom07()
+    {
+        // graphics.js:2556-2557: width *= camera_one_over_zoom.
+        Assert.InRange(CoordinateHelper.ScreenSizeToWorld(32f, 0.7f), 32f / 0.7f - 1e-4f, 32f / 0.7f + 1e-4f);
+        Assert.Equal(32f, CoordinateHelper.ScreenSizeToWorld(32f, 1f));
+    }
+
     [Theory]
     [MemberData(nameof(MouseToWorldCases))]
     public void MouseToGui_IsIdentity_AndRoundTrips(float mx, float my, float _, float __)

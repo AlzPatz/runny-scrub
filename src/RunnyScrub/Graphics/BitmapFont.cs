@@ -85,6 +85,10 @@ public sealed class BitmapFont
             var line = rawLine.TrimEnd('\r');
             if (!inChars)
             {
+                // Every line before "chars count=" is skipped, the "common" line included, as in the JS. So
+                // snappy_64.fnt line 2, "common lineHeight=64 base=51 scaleW=256 scaleH=256 pages=4 packed=0
+                // alphaChnl=0 redChnl=4 greenChnl=4 blueChnl=4" (unlike the minstrel fonts' "alphaChnl=1 redChnl=0 …"),
+                // changes nothing. Kerning lines after the chars (980 in minstrel_22.fnt) are ignored too.
                 // Page count only, for the texture list; the JS takes it from game.js:18-23 instead.
                 if (line.StartsWith("page ", StringComparison.Ordinal))
                 {
