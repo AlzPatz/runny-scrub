@@ -15,13 +15,17 @@ namespace RunnyScrub;
 /// copied straight to the window. Without <c>RUNNY_DEBUG=1</c> the app runs the <see cref="EmptyScene"/>; with
 /// it, the <see cref="SmokeScene"/> and Tab cycling (<see cref="DebugSettings"/>). If the audio device can't start,
 /// the game runs silent (<see cref="SoundStartup"/>). The global random stream is a <see cref="Mulberry32"/> seeded
-/// from RUNNY_SEED, else from the OS (<see cref="SeedSettings"/>), before any scene exists.
+/// from RUNNY_SEED, else from the OS (<see cref="SeedSettings"/>), before any scene exists. The screen-effect state
+/// (<see cref="Effects"/>) is updated once per step in the loop's effects hook, after the scene's Update.
 /// </summary>
 public sealed class RunnyApp : IApplication
 {
     private static readonly Colour ClearColour = new(0f, 0f, 0f, 1f);
 
     private readonly GameCamera _gameCamera = new();
+
+    // The screen-effect state machine (effects.js); its RenderState is what the render passes read.
+    private readonly Effects _effects = new();
 
     private readonly DebugSettings _debug = DebugSettings.FromEnvironment();
 
@@ -95,6 +99,8 @@ public sealed class RunnyApp : IApplication
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
         // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list.
         _loop = new GameLoop(_scenes, _sound, _gameCamera, input, _capture.OnTick, () => _capture.AwaitingRender);
+        // graphics.update (sfx.update) after game.update every step (core.js:378-386).
+        _loop.Effects = _effects.Update;
     }
 
     /// <summary>
