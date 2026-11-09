@@ -21,7 +21,8 @@ public class ClickToPlaySplashTests
     private static readonly FrameInput NoInput = new(false, false, false, false, false, false, Vector2.Zero);
 
     private sealed record Snapshot(
-        RenderState Fx, string Scene, float CameraZoom, float ListCameraZoom, SceneRequest[] Requests);
+        RenderState Fx, string Scene, float CameraZoom, float ListCameraZoom, Vector2 ListCameraPosition,
+        SceneRequest[] Requests);
 
     private sealed record Shot(int Frame, double[] BasePP, int ShockwavesLive);
 
@@ -30,7 +31,8 @@ public class ClickToPlaySplashTests
     {
         Effects fx = new();
         GameCamera cam = new();
-        var scenes = new SceneManager(RunnyGame.Create(fx, cam));
+        // RUNNY_SEED=12345: the global stream the reference capture seeded.
+        var scenes = new SceneManager(RunnyGame.Create(fx, cam, new Mulberry32(12345)));
         scenes.Start();
         var snapshots = new Dictionary<int, Snapshot>();
         GameLoop? loop = null;
@@ -42,7 +44,8 @@ public class ClickToPlaySplashTests
         loop = new GameLoop(
             scenes, new SoundManager(new FakeSoundBackend()), cam, new StepInput([], script),
             tick => snapshots[tick] = new Snapshot(
-                fx.State, scenes.Current.Name, cam.Zoom, loop!.Requests.CameraZoom, loop.Requests.Requests.ToArray()));
+                fx.State, scenes.Current.Name, cam.Zoom, loop!.Requests.CameraZoom, loop.Requests.CameraPosition,
+                loop.Requests.Requests.ToArray()));
         loop.Effects = fx.Update;
 
         while (loop.Tick < lastTick)
@@ -158,8 +161,43 @@ public class ClickToPlaySplashTests
         Assert.True(
             Math.Abs(atMain.Fx.TransitionPct!.Value - 0.011) <= 0.002, $"pct {atMain.Fx.TransitionPct}");
         Assert.Equal(new[] { 0.0, 0.0, 0.0, 0.0 }, atMain.Fx.BaseColour);
-        // The change step's list is the splash's last draw; the stub Main records nothing on its first Update.
+        // The change step's list is the splash's last draw: Main is entered after that step's Update, and its first
+        // Update (the first to record anything) is tick 185.
         Assert.IsType<SpriteRequest>(Assert.Single(atMain.Requests));
+    }
+
+    [Fact]
+    public void Main_Tick185_FirstUpdate_CameraScrolled33_BaseColourWhite_WorldDraws()
+    {
+        var s = Run(186);
+
+        // trace f=185: screen main, cam [33,0], basePP [1,1,1,1].
+        var first = s[185];
+        Assert.Equal("Main", first.Scene);
+        Assert.Equal(new Vector2(33f, 0f), first.ListCameraPosition);
+        Assert.Equal(0.7f, first.ListCameraZoom);
+        Assert.Equal(new[] { 1.0, 1.0, 1.0, 1.0 }, first.Fx.BaseColour);
+
+        var sprites185 = first.Requests.OfType<SpriteRequest>().ToArray();
+        Assert.All(sprites185, r => Assert.False(r.Gui));
+        // platformBuilder.draw (mainscreen.js:185) runs after updateCameraBounds (:179): slot 0 ([0,256], top 0,
+        // visualtype 0) is in view. (The later slots' values differ from the trace here: until T11 the environment
+        // and additional-scenery draws are stubs, so this stream is not sliced as in the capture.)
+        Assert.Contains(
+            sprites185,
+            r => r.Tex == "platform_1" && r.X == 128f && r.Y == -2500f && r.W == 256f && r.H == 5000f
+                 && r.Depth == 0.6f);
+        // On the main screen's first update the scenery update (:176) runs before the first updateCameraBounds
+        // (:179), so it reads the director's still-undefined bounds (director.js:10-13): every start x is NaN and no
+        // scenery tile is drawn in that update, as in the JS.
+        Assert.DoesNotContain(sprites185, r => r.Tex == "spritesheet_1");
+
+        // trace f=186: cam [66,0]; the scenery now has bounds and draws.
+        var second = s[186];
+        Assert.Equal(new Vector2(66f, 0f), second.ListCameraPosition);
+        var sprites186 = second.Requests.OfType<SpriteRequest>().ToArray();
+        Assert.Contains(sprites186, r => r.Tex == "spritesheet_1");
+        Assert.Contains(sprites186, r => r.Tex.StartsWith("platform_", StringComparison.Ordinal));
     }
 
     [Fact]

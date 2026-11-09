@@ -99,7 +99,7 @@ public sealed class RunnyApp : IApplication
 
         // Seeded before any scene exists, so RUNNY_SEED=12345 matches the reference stream from the first step.
         _random = new Mulberry32(SeedSettings.FromEnvironment().Seed ?? SeedSettings.RandomSeed());
-        _scenes = new SceneManager(CreateScenes(_sprites, _effects, _gameCamera, _debug.Enabled));
+        _scenes = new SceneManager(CreateScenes(_sprites, _effects, _gameCamera, _random, _debug.Enabled));
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
         // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list.
         _loop = new GameLoop(_scenes, _sound, _gameCamera, input, _capture.OnTick, () => _capture.AwaitingRender);
@@ -126,12 +126,13 @@ public sealed class RunnyApp : IApplication
     /// The scenes in Tab order. Without debug: the game's screens from <see cref="RunnyGame.Create"/>
     /// (<see cref="ClickToPlayScene"/>, <see cref="SplashScene"/>, <see cref="MainScene"/>), so Click To Play is current
     /// at start. With <paramref name="includeDebugScenes"/> (<c>RUNNY_DEBUG=1</c>): the <see cref="SmokeScene"/> first
-    /// (current at start), then the game's screens, so Tab cycles into the game.
+    /// (current at start), then the game's screens, so Tab cycles into the game. <paramref name="random"/> is the
+    /// global stream the game's screens draw from.
     /// </summary>
     public static IReadOnlyList<IScene> CreateScenes(
-        SpriteBatch sprites, Effects effects, GameCamera camera, bool includeDebugScenes)
+        SpriteBatch sprites, Effects effects, GameCamera camera, IRandomSource random, bool includeDebugScenes)
     {
-        var game = RunnyGame.Create(effects, camera);
+        var game = RunnyGame.Create(effects, camera, random);
         if (includeDebugScenes)
         {
             return new IScene[] { new SmokeScene(sprites) }.Concat(game).ToArray();

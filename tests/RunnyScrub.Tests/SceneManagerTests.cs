@@ -79,7 +79,8 @@ public class SceneManagerTests
     public void AppScenes_WithoutDebug_GameScreens_ClickToPlayCurrentAtStart()
     {
         var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
-        var list = RunnyApp.CreateScenes(sprites, new Effects(), new GameCamera(), includeDebugScenes: false);
+        var list = RunnyApp.CreateScenes(
+            sprites, new Effects(), new GameCamera(), new Mulberry32(12345), includeDebugScenes: false);
 
         Assert.Equal(new[] { "ClickToPlay", "Splash", "Main" }, list.Select(s => s.Name));
         Assert.DoesNotContain(list, s => s is SmokeScene);
@@ -96,7 +97,8 @@ public class SceneManagerTests
     public void AppScenes_WithDebug_SmokeIsFirstAndCurrentAtStart()
     {
         var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
-        var list = RunnyApp.CreateScenes(sprites, new Effects(), new GameCamera(), includeDebugScenes: true);
+        var list = RunnyApp.CreateScenes(
+            sprites, new Effects(), new GameCamera(), new Mulberry32(12345), includeDebugScenes: true);
 
         var smoke = Assert.IsType<SmokeScene>(list[0]);
         Assert.Equal("Smoke", smoke.Name);
