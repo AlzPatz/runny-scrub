@@ -30,6 +30,14 @@ public class GameRunTraceTests
     private static readonly int[] ShotFrames =
         [1148, 1208, 1268, 1328, 1388, 1433, 1448, 1492, 1538, 1718, 2018, 2318, 2588, 2708, 2823];
 
+    // The reference capture's frameTimer.seconds. harness.js:106,142 starts the virtual clock at vnow = 1600000000000 ms
+    // and adds 1000/60 per step. 1.6e12 lies in [2^40, 2^41), where a double's ulp is 2^-12 ms; 1000/60 is 68266.667
+    // ulps and the sum rounds up to 68267 ulps every step, so rawDelta (frametimer.js:24) is 16.666748046875 ms on every
+    // frame and seconds = rawDelta * 0.001 (frametimer.js:29), computed here the same way so the double is identical.
+    // That is 8.05e-8 s longer than the port's float 1/60, ≈3.8e-5 px per step at 475 px/s in x (which the runner
+    // never snaps back): 0.01 px by f1672 and ≈0.05 px by the wall hit at f2708 if the port's step were used.
+    private static readonly double ReferenceStepSeconds = 16.666748046875 * 0.001;
+
     private static readonly FrameInput NoInput = new(false, false, false, false, false, false, Vector2.Zero);
 
     private static JsonElement Manifest()
@@ -126,6 +134,7 @@ public class GameRunTraceTests
         var rng = new CountingRandom(new Mulberry32(12345));
         var list = RunnyGame.Create(fx, cam, rng, new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory)));
         var main = Assert.IsType<MainScene>(list[2]);
+        main.Character.Seconds = ReferenceStepSeconds;
         CountingRandom? pb = null;
         main.GameLogic.RunStreamFactory = seed => pb = new CountingRandom(new Mulberry32(seed));
         var scenes = new SceneManager(list);
@@ -312,11 +321,12 @@ public class GameRunTraceTests
         Assert.Equal(frame.GetProperty("furthest")[1].GetDouble(), snapshot.FurthestTop, 1e-3);
 
         var active = frame.GetProperty("plat").EnumerateArray().ToList();
-        Assert.Equal(active.Count, snapshot.Slots.Count(s => s.Active == 1));
+        // The capture lists a slot when `if (P.platform_active[i])`: -1 (freed) is truthy in JS, so non-zero slots count.
+        Assert.Equal(active.Count, snapshot.Slots.Count(s => s.Active != 0));
         foreach (var p in active)
         {
             var slot = snapshot.Slots[p[0].GetInt32()];
-            Assert.Equal(1, slot.Active);
+            Assert.True(slot.Active != 0);
             // Float32 values printed with 3 decimals.
             Assert.Equal(p[1].GetDouble(), slot.Left, 1e-3);
             Assert.Equal(p[2].GetDouble(), slot.Right, 1e-3);

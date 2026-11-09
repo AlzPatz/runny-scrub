@@ -204,6 +204,15 @@ public sealed class Character
         }
     }
 
+    /// <summary>
+    /// <c>frameTimer.seconds</c> as the runner reads it (<c>character.js:340,346,354,358,361,415</c>); the port's fixed
+    /// step by default. The reference capture's clock is not exactly 1/60 s (<c>harness.js:106,142</c> →
+    /// 16.666748046875 ms per frame via <c>frametimer.js:24,29</c>); the runner integrates that dt into x on every game
+    /// step and never snaps x back, so the trace replay sets this to the reference's step. The game itself keeps the
+    /// fixed step.
+    /// </summary>
+    public double Seconds { get; set; } = FixedStepClock.StepSeconds;
+
     /// <summary><c>active</c> (<c>:5</c>).</summary>
     public bool Active { get; set; }
 
@@ -427,7 +436,7 @@ public sealed class Character
     /// <summary><c>updateX</c> (<c>character.js:337-347</c>).</summary>
     private void UpdateX()
     {
-        double seconds = FixedStepClock.StepSeconds;
+        double seconds = Seconds;
         if (State != "falling")
         {
             if (SpeedX < _main.CharacterSpeedTarget)
@@ -446,7 +455,7 @@ public sealed class Character
     /// <summary><c>updateY</c> (<c>character.js:349-362</c>); Q24: <c>:353</c>'s <c>&amp;</c> as <c>&amp;&amp;</c>.</summary>
     private void UpdateY(bool leftHeld)
     {
-        double seconds = FixedStepClock.StepSeconds;
+        double seconds = Seconds;
         if (JumpHeldInAir)
         {
             JumpHeldInAir = leftHeld;
@@ -534,7 +543,7 @@ public sealed class Character
     /// </summary>
     private void UpdateAnimationState()
     {
-        AnimationFrametimecount += FixedStepClock.StepSeconds;
+        AnimationFrametimecount += Seconds;
         switch (State)
         {
             case "standing":
