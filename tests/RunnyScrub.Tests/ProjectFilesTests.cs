@@ -12,6 +12,8 @@ public class ProjectFilesTests
 
     private static readonly Regex RunnyConstant = new("\"(RUNNY_[A-Z0-9_]+)\"", RegexOptions.Compiled);
 
+    private static readonly Regex QNumber = new("\\bQ([0-9]{1,2})\\b", RegexOptions.Compiled);
+
     private static bool UnderBinObjOrGit(string folder, string file)
     {
         var parts = Path.GetRelativePath(folder, file).Split(Path.DirectorySeparatorChar);
@@ -160,5 +162,46 @@ public class ProjectFilesTests
 
         var missing = switches.Where(s => !readme.Contains(s, StringComparison.Ordinal)).ToList();
         Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void Readme_ListsEveryQNumberCitedInSource()
+    {
+        var root = RepoRoot.Find();
+        var readme = File.ReadAllText(Path.Combine(root, "README.md"));
+        var lines = readme.Replace("\r\n", "\n").Split('\n');
+
+        Assert.Contains("## Porting notes (the Q list)", lines);
+
+        var numbers = SourceFiles(Path.Combine(root, "src"), "*.cs")
+            .SelectMany(f => QNumber.Matches(File.ReadAllText(f)).Select(m => int.Parse(m.Groups[1].Value)))
+            .Distinct()
+            .Order()
+            .ToList();
+        Assert.NotEmpty(numbers);
+        foreach (var known in new[] { 1, 8, 10, 11, 13, 25, 26, 27, 28 })
+        {
+            Assert.Contains(known, numbers);
+        }
+
+        var missing = numbers
+            .Where(n => !lines.Any(l => l.TrimStart().StartsWith($"| Q{n} |", StringComparison.Ordinal)))
+            .ToList();
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void Readme_HoldsReleaseAndScoreLocation()
+    {
+        var root = RepoRoot.Find();
+        var readme = File.ReadAllText(Path.Combine(root, "README.md"));
+        foreach (var required in new[]
+                 {
+                     "bash packaging/publish.sh", "install-desktop.sh", "runny-scrub", "scores.json",
+                     "~/.local/share/runny-scrub", "XDG_DATA_HOME",
+                 })
+        {
+            Assert.True(readme.Contains(required, StringComparison.Ordinal), $"README.md lacks '{required}'");
+        }
     }
 }

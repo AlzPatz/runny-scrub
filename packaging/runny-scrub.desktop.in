@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Runny Scrub
+Comment=A one-button platform runner, preserved from its original website
+Exec="@APPDIR_EXEC@/runny-scrub"
+Icon=@APPDIR@/runny-scrub.png
+Terminal=false
+Categories=Game;

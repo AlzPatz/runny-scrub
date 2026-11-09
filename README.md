@@ -53,3 +53,80 @@ leaves it. Nothing is remembered between runs.
 In a check run (any `RUNNY_SHOT_*`, `RUNNY_INPUT_SCRIPT` or `RUNNY_AUTOCLICK_TICKS` set to a non-empty value) the
 window stays 800×600 and the fullscreen keys are off. Captures are always the 800×600 game image, whatever the window
 size.
+
+## Controls
+
+The game is played with the left mouse button only (its release and holding it down); the menus, including the
+on-screen keyboard of the name entry, are clicked with it too. Touch is not supported. The game reads no keyboard
+key. The only keys the app handles are the window's: F11 or Alt+Enter (borderless fullscreen), Esc (leave
+fullscreen), and Tab, which skips to the next scene only with `RUNNY_DEBUG=1` (a hard audio cut).
+
+The game loads no sounds (`game.js:43` loads none). If the audio device can't be started anyway, the app prints one
+`audio unavailable:` line on stderr and runs silent.
+
+## Release
+
+```
+bash packaging/publish.sh [outdir]
+```
+
+builds the framework-dependent Linux release into `outdir` (default `dist/runny-scrub`), from any working directory.
+The target machine needs the .NET 10 runtime (package `dotnet-runtime-10.0`; on Fedora:
+`sudo dnf install dotnet-runtime-10.0`). The script only empties a folder that is empty or that it published before
+(marked by `.runny-scrub-release`); any other folder is refused with exit 2. Only the Linux native libraries are kept.
+
+- Run the game with `dist/runny-scrub/runny-scrub` (it also works through a symlink).
+- `bash dist/runny-scrub/install-desktop.sh` adds a per-user app-menu entry
+  (`$XDG_DATA_HOME/applications/runny-scrub.desktop`, else `~/.local/share/applications/runny-scrub.desktop`) for
+  that release folder; `bash dist/runny-scrub/install-desktop.sh --uninstall` removes it. No root needed.
+- The menu icon is the title logo `runnyscrub.com/assets/textures/rsTitle512x256.png`, copied as `runny-scrub.png`.
+- The version, 1.0.0, comes from `src/RunnyScrub/RunnyScrub.csproj`.
+
+## Where scores live
+
+The data folder is `$XDG_DATA_HOME/runny-scrub` when `XDG_DATA_HOME` is set and not empty, else
+`~/.local/share/runny-scrub` (`LocalFileScoreBoard.DefaultFolder`). It holds:
+
+| File | What it is |
+|---|---|
+| `scores.json` | every finished run (the local score board) |
+| `token` | this install's identity |
+| `name` | the chosen player name |
+
+How an online score board could replace it is in [docs/online-highscores.md](docs/online-highscores.md).
+
+## Porting notes (the Q list)
+
+The port follows the JS line for line, but fixes its known bugs on purpose. Each one has a Q-number, cited in the code
+comments where it applies. The list starts from the P0 survey's known bugs (Q1–Q24); Q25–Q28 were found later.
+
+| Q | JS | What it was | What the port does |
+|---|---|---|---|
+| Q1 | `frametimer.js:18-31` | dt unclamped: a tab-away gives a huge step and the runner passes through walls | fixed: fixed 1/60 step with a 100 ms cap (`FixedStepClock`) |
+| Q2 | `sound.js:89`, `:102` | `fadeOut` calls `fadeIn`; `setloop` reads an undefined `volume` | not ported: the game loads no sounds |
+| Q3 | `splashscreen.js:178-179` | `inTime`/`outTime` computed from an undefined field (NaN, unused) | fixed: the fields are dropped (`SplashScene`) |
+| Q4 | `effects.js:196` | `setBlur` passes `effectState_Init.movie` (undefined) for `oldmovie` | fixed: passes `oldmovie` (`Effects`) |
+| Q5 | `effects.js:568` | `rollacc = rollaccMIN = …` overwrites the minimum | dormant code, not ported |
+| Q6 | `effects.js:335` | `setExplicitEffectsMix` overwrites the blended blur amount | unused, not ported |
+| Q7 | `input.js:221,229,237` | the touch handlers use an undefined `rect` and throw | touch dropped |
+| Q8 | `gamelogic.js:321,348` | no score: `999` hard-coded | fixed: score = round(1000·[ln(1+d/16000) + ln(1+t/34) + ln(1+p/20)]) (`ScoreFormula`, A4) |
+| Q9 | `mainscreen.js:166` | difficulty fixed at 0.3; it never gets harder | kept |
+| Q10 | `gamelogic.js:332` | `game_end` waits on `havekey`; a lost tick hangs the death screen | fixed: the run is submitted on the first `game_end` update |
+| Q11 | `gamelogic.js:126-136` | a failed session start hangs on the message box | fixed: the NAK text, then `server_transtomenu` back to the menu |
+| Q12 | `director.js:532` | the password entry's Cancel goes to `newuser_out` | gone with the login |
+| Q13 | `director.js:1559-1565` | cases `"highscores"`/`"highscores_out"` never match | fixed: matches `"highscore"`/`"highscore_out"` |
+| Q14 | `director.js:2070` | "What is this?" inactive, info states empty | kept inactive |
+| Q15 | `additionalscenary.js:179` | the spotlight's `draw` returns at once | kept (nothing drawn) |
+| Q16 | `environment.js:194-196` | the bolt type is forced to close; far lightning unimplemented | kept: close lightning only |
+| Q17 | `platformbuilder.js:256` | the intro filler slot can overwrite a live platform | kept (all 25 slots are snapshotted) |
+| Q18 | `gamelogic.js:252`, `director.js:1350` | intro timer and menu scroll use per-frame amounts | exact under the fixed step |
+| Q19 | `crtShadowMask.png` | the 64×16 shadow mask was thought NPOT (clamped) | withdrawn: 64×16 is POT, it tiles |
+| Q20 | `gamelogic.js:234` | the author's "This should not be minus!!" on `− c_halfwidth` | kept |
+| Q21 | `director.js:2100,2123` | "NN FPS" readout on the menus | kept, reads 60 (A8) |
+| Q22 | `effectscontroller.js:31-37` | shockwaves stay GAMEONLY after the first game | kept |
+| Q23 | todos | unidentified todos ("Wrong way jumping moves the background", …) | nothing changed |
+| Q24 | `character.js:353` | bitwise `&` in a boolean test | ported as `&&` (same result) |
+| Q25 | `director.js:1316` | `checkAndSetButtons` skipped on `highscore_out → main` | fixed: run there too |
+| Q26 | `platformbuilder.js:585` | the "random" trend reads the never-set `working_randdrection` | fixed: one `WorkingRandDirection` field |
+| Q27 | canvas + blend | double-premultiplied alpha | fixed: correct straight alpha (`AlphaModel.Correct`; expected difference E1) |
+| Q28 | `ppMax.frag:232-241` | the colour transition's b² alpha-over | a lerp (A5; expected difference E3) |

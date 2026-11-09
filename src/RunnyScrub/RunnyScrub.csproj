@@ -41,4 +41,17 @@
     <EmbeddedResource Include="Shaders\**" />
   </ItemGroup>
 
+  <!-- Linux release extras (P6b): launcher, menu-entry template, its install script and the title logo as the menu
+       icon (A10). Flat in the output and publish folders (not under assets\); packaging/publish.sh sets the exec bits. -->
+  <ItemGroup>
+    <None Include="..\..\packaging\runny-scrub" Link="runny-scrub"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\packaging\runny-scrub.desktop.in" Link="runny-scrub.desktop.in"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\packaging\install-desktop.sh" Link="install-desktop.sh"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\runnyscrub.com\assets\textures\rsTitle512x256.png" Link="runny-scrub.png"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
