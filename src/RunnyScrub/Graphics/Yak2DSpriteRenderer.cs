@@ -40,6 +40,20 @@ public sealed class Yak2DSpriteRenderer
     }
 
     /// <summary>
+    /// A loaded texture by its <see cref="TextureTable"/> name (e.g. "shadowmask" for the crtlit pass), with the
+    /// sampler <see cref="LoadTextures"/> gave it. Throws if the name was not loaded.
+    /// </summary>
+    public ITexture Texture(string name)
+    {
+        if (!_textures.TryGetValue(name, out var entry))
+        {
+            throw new InvalidOperationException($"texture '{name}' is not loaded");
+        }
+
+        return entry.Texture;
+    }
+
+    /// <summary>
     /// Submits the quads of one <see cref="SpriteBatch.Flush"/>, all on layer 0: <see cref="SpriteSpace.World"/> quads
     /// to <paramref name="worldStage"/>, <see cref="SpriteSpace.Gui"/> quads to <paramref name="guiStage"/>. Flush's
     /// unique decreasing depths stay valid within each stage.

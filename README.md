@@ -28,7 +28,7 @@ All switches are environment variables, read once at start.
 
 | Variable | Meaning |
 |---|---|
-| `RUNNY_DEBUG` | Exactly `1`: the debug smoke scene is the start scene, and Tab cycles scenes. Anything else is off. |
+| `RUNNY_DEBUG` | Exactly `1`: the debug smoke scene is the start scene, and Tab cycles scenes; the CRT is turned on, so the smoke scene is drawn through the CRT path (curved, lit screen with the GUI text flat on top). Anything else is off. |
 | `RUNNY_SEED` | Decimal uint seed of the global mulberry32 random stream (e.g. `12345`, as the reference frames use). Unset or invalid: seeded from `RandomNumberGenerator`. |
 | `RUNNY_SHOT_DIR` | Frame capture on: writes `<dir>/tick_<N>.png`, the 800×600 frame after N fixed steps. |
 | `RUNNY_SHOT_TICKS` | Comma-separated ticks to capture (bad entries ignored). |

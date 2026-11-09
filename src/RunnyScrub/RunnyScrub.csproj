@@ -35,4 +35,10 @@
           Link="assets\textures\fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The CustomShader GLSL 450 sources (pp, combine, swonly, crtlit), embedded as in yak2d's CustomShader sample and
+       loaded by bare name with AssetSourceEnum.Embedded (RenderPipeline). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\**" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,326 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Yak2D;
+using RunnyScrub.Engine;
+using RunnyScrub.Graphics;
+
+namespace RunnyScrub;
+
+/// <summary>
+/// The crtlit shader's uniform block <c>CrtLit</c> (<c>Shaders/crtlit.glsl</c>): eight vec4s, std140, 128 bytes (every
+/// field is a whole 16-byte vec4, so no member straddles a boundary and the size is a multiple of 16).
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct CrtLitUniforms
+{
+    /// <summary>The block's size in bytes; <c>CustomShaderSourceTests</c> checks it against Marshal.SizeOf.</summary>
+    public const int SizeInBytes = 128;
+
+    /// <summary>xyz: <c>uPointLightPosition</c>.</summary>
+    public Vector4 LightPosition;
+
+    /// <summary>rgb: <c>uPointLightColour</c>.</summary>
+    public Vector4 LightColour;
+
+    /// <summary>rgb: <c>uAmbientColour</c>.</summary>
+    public Vector4 AmbientColour;
+
+    /// <summary>xyz: <c>uCameraPosition</c> (0, 0, 848), also the view translation.</summary>
+    public Vector4 CameraPosition;
+
+    /// <summary>(brightness scalar, shadow mask intensity, 1 / shadow mask size scalar, specular shininess).</summary>
+    public Vector4 Params;
+
+    /// <summary>(shadow mask, brightness, lighting, 0): 1 = on (<c>uCrtToggles</c>, bool → float).</summary>
+    public Vector4 Toggles;
+
+    /// <summary>(half angular range, angular range, corner radius, depth).</summary>
+    public Vector4 Mesh;
+
+    /// <summary>(x scalar, y scalar, canvas width, canvas height).</summary>
+    public Vector4 Scale;
+
+    /// <summary>
+    /// The block for <paramref name="p"/>: the mesh constants come from <see cref="CrtMesh.ConstantsFor"/> and the
+    /// camera from <see cref="CrtLighting.CameraZ"/>, so the shader and its CPU twin can't drift apart.
+    /// <c>uShadowMaskSizeScalar</c> is 1 / the parameter (<c>graphics.js:1717</c>).
+    /// </summary>
+    public static CrtLitUniforms From(CrtParameters p)
+    {
+        var c = CrtMesh.ConstantsFor(p);
+        return new CrtLitUniforms
+        {
+            LightPosition = new Vector4(
+                (float)p.PointLightPosition.X, (float)p.PointLightPosition.Y, (float)p.PointLightPosition.Z, 0f),
+            LightColour = new Vector4(
+                (float)p.PointLightColour.R, (float)p.PointLightColour.G, (float)p.PointLightColour.B, 0f),
+            AmbientColour = new Vector4(
+                (float)p.AmbientColour.R, (float)p.AmbientColour.G, (float)p.AmbientColour.B, 0f),
+            CameraPosition = new Vector4(0f, 0f, (float)CrtLighting.CameraZ, 0f),
+            Params = new Vector4(
+                (float)p.BrightnessScalar,
+                (float)p.ShadowMaskIntensity,
+                (float)(1.0 / p.ShadowMaskSizeScalar),
+                (float)p.SpecularShininess),
+            Toggles = new Vector4(
+                p.IsShadowMask ? 1f : 0f, p.IsBrightnessMultiplier ? 1f : 0f, p.IsLighting ? 1f : 0f, 0f),
+            Mesh = new Vector4((float)c.HalfAngularRange, (float)c.AngularRange, (float)c.CornerRadius, (float)p.Depth),
+            Scale = new Vector4(
+                (float)c.XScalar, (float)c.YScalar, (float)CrtMesh.ScreenWidth, (float)CrtMesh.ScreenHeight),
+        };
+    }
+}
+
+/// <summary>
+/// The yak2d side of the effects pipeline (effects-fit §2): the eight render targets, the four CustomShader stages
+/// (pp, combine, swonly: pass-through stand-ins until T5-T7; crtlit: the real CRT lighting), the unlit MeshRender
+/// stage with runny's curved mesh and its Camera3D, and the executor of a <see cref="PassPlan"/>. Lives beside
+/// <see cref="RunnyApp"/>, so <see cref="Yak2DSpriteRenderer"/> stays the only yak2d file in Graphics/.
+/// </summary>
+public sealed class RenderPipeline
+{
+    /// <summary>
+    /// The CRT camera's field of view, from <c>mat4.perspective(45, 800/600, 0.1, 1000)</c> (<c>graphics.js:1045</c>,
+    /// vertical in gl-matrix). yak2d documents CreateCamera3D's angle as horizontal; only a GPU frame settles it, so
+    /// the value lives here, once.
+    /// </summary>
+    public const float CrtCameraFovDegrees = 45f;
+
+    /// <summary>
+    /// The one directional light's direction, chosen so N·L &lt; 0 on the mesh (normals face +z, towards the camera) and
+    /// MeshRender's diffuse drops out; the zero specular colour drops its specular whatever the sign. With
+    /// AmbientCoefficient 1 and colour 1 the stage then only warps the lit crtlit image (effects-fit §1, CRT row).
+    /// </summary>
+    public static readonly Vector3 UnlitLightDirection = new(0f, 0f, 1f);
+
+    private static readonly Colour Black = new(0f, 0f, 0f, 1f);
+
+    // graphics.js:131, 1698-1699: clearColour_CRT.
+    private static readonly Colour CrtBorder = new(0.05f, 0.05f, 0.05f, 1f);
+
+    // graphics.js:1381-1415: the gradient buffer starts at grey .5 (no displacement).
+    private static readonly Colour GradientGrey = new(0.5f, 0.5f, 0.5f, 1f);
+
+    /// <summary>The pass-through "pp" stage's inputs: gameRT (the GAMEONLY wave input comes with T7).</summary>
+    public static readonly ShaderUniformDescription[] PpUniforms =
+    {
+        new ShaderUniformDescription { Name = "Source", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+    };
+
+    /// <summary>The "combine" stage's inputs: the new frame (ppRT) and the last output (alt[1 − i]).</summary>
+    public static readonly ShaderUniformDescription[] CombineUniforms =
+    {
+        new ShaderUniformDescription { Name = "Source", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+        new ShaderUniformDescription { Name = "Previous", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+    };
+
+    /// <summary>The "swonly" stage's inputs: the image and the 400×300 gradient buffer.</summary>
+    public static readonly ShaderUniformDescription[] SwOnlyUniforms =
+    {
+        new ShaderUniformDescription { Name = "Source", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+        new ShaderUniformDescription { Name = "Gradient", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+    };
+
+    /// <summary>The "crtlit" stage's inputs: the image, the shadow mask and the <see cref="CrtLitUniforms"/> block.</summary>
+    public static readonly ShaderUniformDescription[] CrtLitUniformDescriptions =
+    {
+        new ShaderUniformDescription { Name = "Source", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+        new ShaderUniformDescription { Name = "ShadowMask", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+        new ShaderUniformDescription
+        {
+            Name = CrtLitBlockName,
+            UniformType = ShaderUniformType.Data,
+            SizeInBytes = CrtLitUniforms.SizeInBytes,
+        },
+    };
+
+    /// <summary>
+    /// Every CustomShader stage: the embedded <c>Shaders/&lt;Name&gt;.glsl</c> and its uniform descriptions, in
+    /// set order.
+    /// </summary>
+    public static readonly (string Name, ShaderUniformDescription[] Uniforms)[] Shaders =
+    {
+        ("pp", PpUniforms),
+        ("combine", CombineUniforms),
+        ("swonly", SwOnlyUniforms),
+        ("crtlit", CrtLitUniformDescriptions),
+    };
+
+    private const string CrtLitBlockName = "CrtLit";
+
+    private IRenderTarget _gameRT = null!;
+    private IRenderTarget _ppRT = null!;
+    private IRenderTarget[] _alt = null!;
+    private IRenderTarget _crtLitRT = null!;
+    private IRenderTarget _swAddRT = null!;
+    private IRenderTarget _swGradRT = null!;
+    private IRenderTarget _outRT = null!;
+
+    private ICustomShaderStage _pp = null!;
+    private ICustomShaderStage _combine = null!;
+    private ICustomShaderStage _swOnly = null!;
+    private ICustomShaderStage _crtLit = null!;
+    private IMeshRenderStage _crtMesh = null!;
+    private ICamera3D _cam3D = null!;
+    private ITexture _shadowMask = null!;
+
+    /// <summary>The final 800×600 image: capture reads it and it is copied to the window.</summary>
+    public IRenderTarget OutRT => _outRT;
+
+    /// <summary>
+    /// Creates the targets, stages, mesh and camera once. All targets are 800×600, Point sampler, one mip level,
+    /// except swGradRT (400×300); alt[0] and alt[1] keep their contents between frames (frame feedback).
+    /// <paramref name="shadowMask"/> is the already-loaded "shadowmask" texture (64×16 POT: Linear + mipmaps, Wrap).
+    /// </summary>
+    public void CreateResources(IServices services, ITexture shadowMask)
+    {
+        var surfaces = services.Surfaces;
+        var w = (uint)CoordinateHelper.Width;
+        var h = (uint)CoordinateHelper.Height;
+
+        _gameRT = surfaces.CreateRenderTarget(w, h, true, SamplerType.Point, 1);
+        _ppRT = surfaces.CreateRenderTarget(w, h, true, SamplerType.Point, 1);
+        _alt = new[]
+        {
+            surfaces.CreateRenderTarget(w, h, false, SamplerType.Point, 1),
+            surfaces.CreateRenderTarget(w, h, false, SamplerType.Point, 1),
+        };
+        _crtLitRT = surfaces.CreateRenderTarget(w, h, true, SamplerType.Point, 1);
+        _swAddRT = surfaces.CreateRenderTarget(w, h, true, SamplerType.Point, 1);
+        _outRT = surfaces.CreateRenderTarget(w, h, true, SamplerType.Point, 1);
+        _swGradRT = surfaces.CreateRenderTarget(400, 300, true, SamplerType.Point, 1);
+
+        _shadowMask = shadowMask;
+
+        var stages = services.Stages;
+        _pp = CreateShader(stages, "pp");
+        _combine = CreateShader(stages, "combine");
+        _swOnly = CreateShader(stages, "swonly");
+        _crtLit = CreateShader(stages, "crtlit");
+
+        _crtMesh = stages.CreateMeshRenderStage();
+        stages.SetMeshRenderMesh(
+            _crtMesh,
+            CrtMesh.Build(CrtParameters.Default)
+                .Select(v => new Vertex3D { Position = v.Position, Normal = v.Normal, TexCoord = v.TexCoord })
+                .ToArray());
+        stages.SetMeshRenderLightingProperties(
+            _crtMesh,
+            new MeshRenderLightingPropertiesConfiguration
+            {
+                NumberOfActiveLights = 1,
+                Shininess = 1f,
+                SpecularColour = Vector3.Zero,
+            },
+            0f);
+        stages.SetMeshRenderLights(
+            _crtMesh,
+            new[]
+            {
+                new MeshRenderLightConfiguration
+                {
+                    LightType = LightType.Directional,
+                    Position = UnlitLightDirection,
+                    Colour = new Vector3(1f, 1f, 1f),
+                    AmbientCoefficient = 1f,
+                    Attenuation = 0f,
+                    ConeAngle = 0f,
+                    ConeDirection = Vector3.Zero,
+                },
+            },
+            0f);
+
+        // graphics.js:1042-1045: lookAt (0, 0, 848) → origin, up Y; perspective 45°, 800/600, 0.1 to 1000.
+        _cam3D = services.Cameras.CreateCamera3D(
+            new Vector3(0f, 0f, (float)CrtLighting.CameraZ),
+            Vector3.Zero,
+            Vector3.UnitY,
+            CrtCameraFovDegrees,
+            800f / 600f,
+            0.1f,
+            1000f);
+    }
+
+    /// <summary>Sets the crtlit uniform block from the step's CRT parameters.</summary>
+    public void PreDrawing(IServices services, RenderState state)
+    {
+        services.Stages.SetCustomShaderUniformValues(_crtLit, CrtLitBlockName, CrtLitUniforms.From(state.Crt));
+    }
+
+    /// <summary>Queues every pass of <paramref name="plan"/> in order.</summary>
+    public void Render(IRenderQueue q, PassPlan plan, IDrawStage world, IDrawStage gui, ICamera2D camera)
+    {
+        foreach (var pass in plan.Passes)
+        {
+            switch (pass)
+            {
+                case RenderPass.ClearGradient _:
+                    // The wave quads (swDraw) come with T7.
+                    q.ClearColour(_swGradRT, GradientGrey);
+                    break;
+                case RenderPass.World _:
+                    // graphics.js:130: OFF1 cleared black, a = 1.
+                    q.ClearColour(_gameRT, Black);
+                    q.ClearDepth(_gameRT);
+                    q.Draw(world, camera, _gameRT);
+                    break;
+                case RenderPass.PostProcess _:
+                    // The stand-in declares one texture; T7 binds swGradRT as the wave input when WithWave.
+                    q.CustomShader(_pp, _gameRT, null, null, null, _ppRT);
+                    break;
+                case RenderPass.Combine combine:
+                    q.CustomShader(_combine, _ppRT, Resolve(combine.Read), null, null, Resolve(combine.Write));
+                    break;
+                case RenderPass.CrtLit crtLit:
+                    q.CustomShader(_crtLit, Resolve(crtLit.Source), _shadowMask, null, null, _crtLitRT);
+                    break;
+                case RenderPass.CrtMesh crtMesh:
+                {
+                    // graphics.js:1698-1699: the CRT target is cleared to (.05, .05, .05) first.
+                    var target = Resolve(crtMesh.Target);
+                    q.ClearColour(target, CrtBorder);
+                    q.ClearDepth(target);
+                    q.MeshRender(_crtMesh, _cam3D, _crtLitRT, target);
+                    break;
+                }
+
+                case RenderPass.Gui guiPass:
+                {
+                    // graphics.js:1601: a depth clear, then the GUI over whatever is there.
+                    var target = Resolve(guiPass.Target);
+                    q.ClearDepth(target);
+                    q.Draw(gui, camera, target);
+                    break;
+                }
+
+                case RenderPass.ShockwaveOnly shockwave:
+                    q.CustomShader(_swOnly, Resolve(shockwave.Source), _swGradRT, null, null, Resolve(shockwave.Target));
+                    break;
+                case RenderPass.Copy copy:
+                    q.Copy(Resolve(copy.Source), Resolve(copy.Target));
+                    break;
+                default:
+                    throw new NotSupportedException($"render pass {pass} is not handled");
+            }
+        }
+    }
+
+    private static ICustomShaderStage CreateShader(IStages stages, string name)
+    {
+        var uniforms = Shaders.Single(s => s.Name == name).Uniforms;
+        return stages.CreateCustomShaderStage(name, AssetSourceEnum.Embedded, uniforms, BlendState.Override, true);
+    }
+
+    private IRenderTarget Resolve(PassTarget target) => target switch
+    {
+        PassTarget.GameRT => _gameRT,
+        PassTarget.PpRT => _ppRT,
+        PassTarget.Alt0 => _alt[0],
+        PassTarget.Alt1 => _alt[1],
+        PassTarget.CrtLitRT => _crtLitRT,
+        PassTarget.SwAddRT => _swAddRT,
+        PassTarget.SwGradRT => _swGradRT,
+        PassTarget.OutRT => _outRT,
+        _ => throw new ArgumentOutOfRangeException(nameof(target), target, null),
+    };
+}

@@ -9,20 +9,22 @@ namespace RunnyScrub;
 
 /// <summary>
 /// The yak2d application shell: a fixed 800×600 window titled "Runny Scrub" (scaling, resizing and fullscreen come in
-/// T17), black clear, a fixed 60 Hz logic step in the original update order (<see cref="GameLoop"/>), the last step's
-/// draw list redrawn every frame. World sprites and GUI sprites go to two draw stages; both are drawn into one
-/// 800×600 offscreen target (world first, a depth clear, then GUI over it), which frame capture reads and which is
+/// T17), a fixed 60 Hz logic step in the original update order (<see cref="GameLoop"/>), the last step's
+/// draw list redrawn every frame. World sprites and GUI sprites go to two draw stages. Every frame the
+/// <see cref="PassPlanner"/> lists the effects passes for the step's <see cref="RenderState"/> and the
+/// <see cref="RenderPipeline"/> runs them: the world into gameRT (cleared black), then pp, the frame-feedback combine (ping-pong
+/// alt[0]/alt[1]), the CRT (crtlit then the curved mesh) when it is on, and the GUI drawn last over the CRT output
+/// (only an ALL-mode shockwave pass may follow it). Frame capture reads the pipeline's 800×600 outRT, which is then
 /// copied straight to the window. The app starts on Click To Play (<see cref="RunnyGame"/>: Click To Play → splash →
 /// main); with <c>RUNNY_DEBUG=1</c> the <see cref="SmokeScene"/> comes first and Tab cycles the scenes
-/// (<see cref="DebugSettings"/>). If the audio device can't start,
+/// (<see cref="DebugSettings"/>), and the CRT is turned on (<see cref="ApplyDebugEffects"/>), so the smoke scene is
+/// drawn through the CRT path. If the audio device can't start,
 /// the game runs silent (<see cref="SoundStartup"/>). The global random stream is a <see cref="Mulberry32"/> seeded
 /// from RUNNY_SEED, else from the OS (<see cref="SeedSettings"/>), before any scene exists. The screen-effect state
 /// (<see cref="Effects"/>) is updated once per step in the loop's effects hook, after the scene's Update.
 /// </summary>
 public sealed class RunnyApp : IApplication
 {
-    private static readonly Colour ClearColour = new(0f, 0f, 0f, 1f);
-
     private readonly GameCamera _gameCamera = new();
 
     // The screen-effect state machine (effects.js); its RenderState is what the render passes read.
@@ -35,16 +37,17 @@ public sealed class RunnyApp : IApplication
     private SceneManager _scenes = null!;
     private GameLoop _loop = null!;
     private IRandomSource _random = null!;
-    // World sprites and GUI sprites: separate stages, because T4 sends them to different targets (effects-fit §1).
+    // World sprites and GUI sprites: separate stages, because they go to different targets (effects-fit §1).
     private IDrawStage _worldStage = null!;
     private IDrawStage _guiStage = null!;
     private ICamera2D _camera = null!;
     private IReadOnlyDictionary<string, BitmapFont> _fonts = null!;
     private SpriteBatch _sprites = null!;
     private Yak2DSpriteRenderer _renderer = null!;
-    // The scene is drawn here at 800x600 (Point sampler); capture reads it back from here, then it is copied to the
-    // window.
-    private IRenderTarget _offscreen = null!;
+    // The effects pipeline's targets and stages; its OutRT is the 800x600 frame capture reads and the window gets.
+    private readonly RenderPipeline _pipeline = new();
+    // The combine ping-pong index: write alt[_ping], read alt[1 - _ping]; flipped by the plan only when combine runs.
+    private int _ping;
     // GameLoop.Tick counts completed fixed steps; tick N is the state after N steps (tick 60 = one second of logic).
     private readonly FrameCapture _capture = new(CaptureSettings.FromEnvironment());
 
@@ -102,6 +105,21 @@ public sealed class RunnyApp : IApplication
         _loop = new GameLoop(_scenes, _sound, _gameCamera, input, _capture.OnTick, () => _capture.AwaitingRender);
         // graphics.update (sfx.update) after game.update every step (core.js:378-386).
         _loop.Effects = _effects.Update;
+        ApplyDebugEffects(_effects, _debug.Enabled);
+    }
+
+    /// <summary>
+    /// With <c>RUNNY_DEBUG=1</c>: the CRT is on, so the smoke scene's world sprite goes through gameRT → pp → combine →
+    /// crtlit → crtMesh → outRT, with its GUI text drawn last over the CRT. The JS default is off
+    /// (<c>graphics.js:75</c>); the game scenes turn it on through the <see cref="EffectsController"/> presets later.
+    /// Takes effect in the state of the next <see cref="Effects.Update"/>.
+    /// </summary>
+    public static void ApplyDebugEffects(Effects effects, bool debugEnabled)
+    {
+        if (debugEnabled)
+        {
+            effects.SetCrtActive(true);
+        }
     }
 
     /// <summary>
@@ -158,8 +176,8 @@ public sealed class RunnyApp : IApplication
         _guiStage = services.Stages.CreateDrawStage();
         // Virtual resolution 800x600, zoom 1: yak2d world/screen then matches the game's world pixels.
         _camera = services.Cameras.CreateCamera2D((uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, 1f);
-        _offscreen = services.Surfaces.CreateRenderTarget(
-            (uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, false, SamplerType.Point, 1);
+        // Targets, shader stages, the CRT mesh and its camera, once; the shadow mask is the texture table's.
+        _pipeline.CreateResources(services, _renderer.Texture("shadowmask"));
         _capture.CreateResources(services);
 
         if (!_scenes.Started)
@@ -193,6 +211,8 @@ public sealed class RunnyApp : IApplication
     {
         // The render camera as the drawn list's step left it; GUI (screen-space) quads ignore it.
         services.Cameras.SetCamera2DFocusAndZoom(_camera, _loop.Requests.CameraPosition, _loop.Requests.CameraZoom);
+        // The crtlit uniform block (std140) from the step's CRT parameters.
+        _pipeline.PreDrawing(services, _effects.State);
     }
 
     public void Drawing(
@@ -213,17 +233,16 @@ public sealed class RunnyApp : IApplication
 
     public void Rendering(IRenderQueue queue, IRenderTarget windowRenderTarget)
     {
-        queue.ClearColour(_offscreen, ClearColour);
-        queue.ClearDepth(_offscreen);
-        queue.Draw(_worldStage, _camera, _offscreen);
-        // Both stages still target the one offscreen; T4 (effects-fit §1 row 1) splits the targets. The depth clear
-        // between them is the JS GUI pass's gl.clear(DEPTH_BUFFER_BIT) (graphics.js:1601): GUI always over world.
-        queue.ClearDepth(_offscreen);
-        queue.Draw(_guiStage, _camera, _offscreen);
-        // Capture reads the 800x600 _offscreen before the window copy.
-        _capture.Rendering(queue, _offscreen);
+        // The passes of graphics.js:1103-1329 for the drawn step's effect state: world → gameRT, pp, combine, CRT, and
+        // the GUI last over the effects (renderGUIOverEffects is true in every state).
+        var plan = PassPlanner.Plan(_effects.State, _ping);
+        _pipeline.Render(queue, plan, _worldStage, _guiStage, _camera);
+        // graphics.js:1855-1869: the ping-pong index flips per rendered frame, only when combine ran.
+        _ping = plan.NextPing;
+        // Capture reads the 800x600 outRT before the window copy.
+        _capture.Rendering(queue, _pipeline.OutRT);
         // The window is 800x600 too: a straight copy.
-        queue.Copy(_offscreen, windowRenderTarget);
+        queue.Copy(_pipeline.OutRT, windowRenderTarget);
     }
 
     public void Shutdown()
