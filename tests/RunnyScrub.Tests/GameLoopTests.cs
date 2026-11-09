@@ -361,6 +361,44 @@ public class GameLoopTests
     }
 
     [Fact]
+    public void CaptureLockstep_ReleasedEveryFrameAtOneSixtieth_120FramesGive120Steps()
+    {
+        // The app's capture-on hold half: Lockstep is the capture switch, false when capture is off.
+        Assert.True(new FrameCapture(new CaptureSettings { Enabled = true, Directory = "unused", Ticks = [] }).Lockstep);
+        Assert.False(new FrameCapture(CaptureSettings.Disabled).Lockstep);
+
+        // The main screen (combine on), as RunnyApp renders it.
+        var fx = new Effects();
+        EffectsController.Trigger(fx, EffectsPreset.MainScreenStart);
+        fx.Update();
+        var state = fx.State;
+        Assert.True(state.CombineOn);
+
+        // Capture on with no listed tick: hold = AwaitingRender || (Lockstep && IsBehind(Tick)), as RunnyApp.OnStartup.
+        var schedule = new CaptureSchedule([]);
+        var clock = new FeedbackClock();
+        var manager = new SceneManager([new StepScene("A", [])]);
+        manager.Start();
+        var ticks = new List<int>();
+        GameLoop? loop = null;
+        loop = new GameLoop(
+            manager, new SoundManager(new FakeSoundBackend()), new GameCamera(), new StepInput([]),
+            t => { schedule.OnTick(t); ticks.Add(t); }, () => schedule.AwaitingRender || clock.IsBehind(loop!.Tick));
+
+        // Yak2D's fixed 1/60 s update period: each Update hands Frame 1/60 s, then one render releases the hold.
+        for (var i = 0; i < 120; i++)
+        {
+            Assert.Equal(1, loop.Frame(OneStep, NoInput));
+            Assert.Single(clock.PlansForRender(state, loop.Tick));
+            Assert.Equal(loop.Tick, clock.RenderedTick);
+        }
+
+        Assert.Equal(120, loop.Tick);
+        Assert.Equal(Enumerable.Range(1, 120), ticks);
+        Assert.False(schedule.AwaitingRender);
+    }
+
+    [Fact]
     public void CaptureOff_SameFramesRunExactlyAsWithoutHold()
     {
         var dts = new[] { 2f / 60f, 2f / 60f, 0f, 2f / 60f, 0.1f, 0.005f, 0.03f, 2f / 60f };
