@@ -8,8 +8,8 @@ namespace RunnyScrub.Tests;
 
 /// <summary>
 /// The CustomShader GLSL sources are embedded resources of the app assembly and declare exactly what their stage's
-/// <see cref="ShaderUniformDescription"/> list says, in the yak2d CustomShader sample's layout (description n is
-/// set n; a texture has its sampler at binding 0 and the texture at binding 1; a data block is binding 0).
+/// <see cref="ShaderUniformDescription"/> list says, in yak2d's CustomShader resource layout (description n is
+/// set n; a texture has the texture at binding 0 and its sampler at binding 1; a data block is binding 0).
 /// </summary>
 public class CustomShaderSourceTests
 {
@@ -52,8 +52,10 @@ public class CustomShaderSourceTests
                 {
                     Assert.Contains($"Texture_{d.Name}", text);
                     Assert.Contains($"Sampler_{d.Name}", text);
-                    Assert.Contains($"layout(set = {set}, binding = 0) uniform sampler Sampler_{d.Name};", text);
-                    Assert.Contains($"layout(set = {set}, binding = 1) uniform texture2D Texture_{d.Name};", text);
+                    Assert.Contains($"layout(set = {set}, binding = 0) uniform texture2D Texture_{d.Name};", text);
+                    Assert.Contains($"layout(set = {set}, binding = 1) uniform sampler Sampler_{d.Name};", text);
+                    Assert.DoesNotContain($"binding = 0) uniform sampler Sampler_{d.Name};", text);
+                    Assert.DoesNotContain($"binding = 1) uniform texture2D Texture_{d.Name};", text);
                     Assert.Equal(0, (int)d.SizeInBytes);
                 }
                 else

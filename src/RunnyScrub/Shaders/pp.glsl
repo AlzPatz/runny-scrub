@@ -2,16 +2,16 @@
 
 // "pp": the live subset of ppMax.frag:58-243 (old-movie dropped). The formula is written once in the class doc of its
 // CPU twin RunnyScrub.Graphics.PpMath: per state pixellate -> colourise -> negative -> grayscale, a lerp between the
-// two states, then x BaseColour. Bindings as the yak2d CustomShader sample: description n is set n; a texture has its
-// sampler at binding 0 and the texture at binding 1; the data block is binding 0.
+// two states, then x BaseColour. Bindings as yak2d's CustomShader resource layout (CustomShaderStageModel): description
+// n is set n; a texture has the texture at binding 0 and its sampler at binding 1; the data block is binding 0.
 
-layout(set = 0, binding = 0) uniform sampler Sampler_Source;
-layout(set = 0, binding = 1) uniform texture2D Texture_Source;
+layout(set = 0, binding = 0) uniform texture2D Texture_Source;
+layout(set = 0, binding = 1) uniform sampler Sampler_Source;
 
 // The GAMEONLY shockwave gradient (ppMax.frag:21, 83-87): the 400x300 swGradRT while a GAMEONLY wave is live, a white
 // 1x1 otherwise.
-layout(set = 1, binding = 0) uniform sampler Sampler_Wave;
-layout(set = 1, binding = 1) uniform texture2D Texture_Wave;
+layout(set = 1, binding = 0) uniform texture2D Texture_Wave;
+layout(set = 1, binding = 1) uniform sampler Sampler_Wave;
 
 // std140; field names and order as the C# struct RunnyScrub.PpUniforms (96 bytes).
 layout(set = 2, binding = 0) uniform Pp

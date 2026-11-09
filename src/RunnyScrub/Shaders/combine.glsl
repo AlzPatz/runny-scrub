@@ -3,14 +3,14 @@
 // "combine": combine.frag:26-77, the frame-feedback blur. The formula is written once in the class doc of its CPU twin
 // RunnyScrub.Graphics.CombineMath. Source = the new frame (ppRT, uSamplerNew), Previous = alt[1 - i] (uSamplerOld), the
 // last output. The two-stage branch (combine.frag:30-32, 48-68) is off (effects.js:110) and not ported. Bindings as the
-// yak2d CustomShader sample: description n is set n; a texture has its sampler at binding 0 and the texture at
-// binding 1; the data block is binding 0.
+// yak2d CustomShader resource layout: description n is set n; a texture has the texture at binding 0 and its sampler
+// at binding 1; the data block is binding 0.
 
-layout(set = 0, binding = 0) uniform sampler Sampler_Source;
-layout(set = 0, binding = 1) uniform texture2D Texture_Source;
+layout(set = 0, binding = 0) uniform texture2D Texture_Source;
+layout(set = 0, binding = 1) uniform sampler Sampler_Source;
 
-layout(set = 1, binding = 0) uniform sampler Sampler_Previous;
-layout(set = 1, binding = 1) uniform texture2D Texture_Previous;
+layout(set = 1, binding = 0) uniform texture2D Texture_Previous;
+layout(set = 1, binding = 1) uniform sampler Sampler_Previous;
 
 // std140; field names and order as the C# struct RunnyScrub.CombineUniforms (16 bytes).
 layout(set = 2, binding = 0) uniform Combine

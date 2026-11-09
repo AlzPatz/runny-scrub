@@ -5,14 +5,14 @@
 // CRT mesh, so the JS's varyings are recomputed analytically here; the unlit MeshRender pass then only warps the
 // result. The CPU twin is RunnyScrub.Graphics.CrtLighting (Intensity, MaskTexCoord, Shade) with
 // RunnyScrub.Graphics.CrtMesh.Surface: same formulas, kept in step by CrtLitUniforms.From.
-// Bindings as the yak2d CustomShader sample: description n is set n; a texture has its sampler at binding 0 and the
-// texture at binding 1; the data block is binding 0. std140: eight vec4s, 128 bytes.
+// Bindings as the yak2d CustomShader resource layout: description n is set n; a texture has the texture at binding 0
+// and its sampler at binding 1; the data block is binding 0. std140: eight vec4s, 128 bytes.
 
-layout(set = 0, binding = 0) uniform sampler Sampler_Source;
-layout(set = 0, binding = 1) uniform texture2D Texture_Source;
+layout(set = 0, binding = 0) uniform texture2D Texture_Source;
+layout(set = 0, binding = 1) uniform sampler Sampler_Source;
 
-layout(set = 1, binding = 0) uniform sampler Sampler_ShadowMask;
-layout(set = 1, binding = 1) uniform texture2D Texture_ShadowMask;
+layout(set = 1, binding = 0) uniform texture2D Texture_ShadowMask;
+layout(set = 1, binding = 1) uniform sampler Sampler_ShadowMask;
 
 layout(set = 2, binding = 0) uniform CrtLit
 {

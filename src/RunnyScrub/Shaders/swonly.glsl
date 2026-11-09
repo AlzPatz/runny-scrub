@@ -1,14 +1,14 @@
 #version 450
 
 // "swonly": shockwaveonly.frag:13-17, the ALL-mode shockwave over CRT + GUI. CPU twin: RunnyScrub.Graphics.ShockwaveMath.
-// Gradient is the 400x300 swGradRT (grey .5 = no shift). Bindings as the yak2d CustomShader sample: texture
-// description n is set n, sampler at binding 0, texture at binding 1.
+// Gradient is the 400x300 swGradRT (grey .5 = no shift). Bindings as the yak2d CustomShader resource layout: texture
+// description n is set n, texture at binding 0, sampler at binding 1.
 
-layout(set = 0, binding = 0) uniform sampler Sampler_Source;
-layout(set = 0, binding = 1) uniform texture2D Texture_Source;
+layout(set = 0, binding = 0) uniform texture2D Texture_Source;
+layout(set = 0, binding = 1) uniform sampler Sampler_Source;
 
-layout(set = 1, binding = 0) uniform sampler Sampler_Gradient;
-layout(set = 1, binding = 1) uniform texture2D Texture_Gradient;
+layout(set = 1, binding = 0) uniform texture2D Texture_Gradient;
+layout(set = 1, binding = 1) uniform sampler Sampler_Gradient;
 
 layout(location = 0) in vec2 FTex;
 layout(location = 0) out vec4 fragColor;
