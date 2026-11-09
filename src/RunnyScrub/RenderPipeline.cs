@@ -72,8 +72,54 @@ public struct CrtLitUniforms
 }
 
 /// <summary>
+/// The pp shader's uniform block <c>Pp</c> (<c>Shaders/pp.glsl</c>, the ppMax <c>basic</c> struct of
+/// <c>ppMax.frag:24-34</c>): six vec4s, std140, 96 bytes (every field a whole 16-byte vec4, so the size is a multiple
+/// of 16). The formula that reads it is documented once in <see cref="PpMath"/>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct PpUniforms
+{
+    /// <summary>The block's size in bytes; <c>CustomShaderSourceTests</c> checks it against Marshal.SizeOf.</summary>
+    public const int SizeInBytes = 96;
+
+    /// <summary><c>uBaseColour</c> r g b a, unclamped (the lightning flicker goes up to ~14).</summary>
+    public Vector4 BaseColour;
+
+    /// <summary><c>uMixColourCurrent</c>: the current state's colourise colour.</summary>
+    public Vector4 MixColourCurrent;
+
+    /// <summary><c>uMixColourNext</c>: the target state's colourise colour.</summary>
+    public Vector4 MixColourNext;
+
+    /// <summary><c>uEffectsCurrent</c> (NEG, GRAY, COL, PIX): the JS bvec4 as floats, &gt; 0.5 = on.</summary>
+    public Vector4 EffectsCurrent;
+
+    /// <summary><c>uEffectsNext</c> (NEG, GRAY, COL, PIX), as <see cref="EffectsCurrent"/>.</summary>
+    public Vector4 EffectsNext;
+
+    /// <summary>(blend, pixellate divisions X, pixellate divisions Y, GAMEONLY wave flag: 1 = on).</summary>
+    public Vector4 Params;
+
+    /// <summary>The block for the step's <paramref name="s"/>; nothing is clamped.</summary>
+    public static PpUniforms From(RenderState s) => new()
+    {
+        BaseColour = new Vector4(
+            (float)s.BaseColour[0], (float)s.BaseColour[1], (float)s.BaseColour[2], (float)s.BaseColour[3]),
+        MixColourCurrent = ToVector(s.Current.MixColour),
+        MixColourNext = ToVector(s.Target.MixColour),
+        EffectsCurrent = ToVector(s.Current.Effects),
+        EffectsNext = ToVector(s.Target.Effects),
+        // T7 sets .W from the PostProcess pass's WithWave.
+        Params = new Vector4((float)s.Blend, (float)s.PixellateDivX, (float)s.PixellateDivY, 0f),
+    };
+
+    private static Vector4 ToVector(double[] v) => new((float)v[0], (float)v[1], (float)v[2], (float)v[3]);
+}
+
+/// <summary>
 /// The yak2d side of the effects pipeline (effects-fit §2): the eight render targets, the four CustomShader stages
-/// (pp, combine, swonly: pass-through stand-ins until T5-T7; crtlit: the real CRT lighting), the unlit MeshRender
+/// (pp: the ppMax colour effects, transition, base colour and pixellate; combine, swonly: pass-through stand-ins until
+/// T6-T7; crtlit: the real CRT lighting), the unlit MeshRender
 /// stage with runny's curved mesh and its Camera3D, and the executor of a <see cref="PassPlan"/>. Lives beside
 /// <see cref="RunnyApp"/>, so <see cref="Yak2DSpriteRenderer"/> stays the only yak2d file in Graphics/.
 /// </summary>
@@ -101,10 +147,20 @@ public sealed class RenderPipeline
     // graphics.js:1381-1415: the gradient buffer starts at grey .5 (no displacement).
     private static readonly Colour GradientGrey = new(0.5f, 0.5f, 0.5f, 1f);
 
-    /// <summary>The pass-through "pp" stage's inputs: gameRT (the GAMEONLY wave input comes with T7).</summary>
-    public static readonly ShaderUniformDescription[] PpUniforms =
+    /// <summary>
+    /// The "pp" stage's inputs: gameRT, the GAMEONLY wave gradient (a white 1×1 while idle; swGradRT with T7) and the
+    /// <see cref="PpUniforms"/> block.
+    /// </summary>
+    public static readonly ShaderUniformDescription[] PpUniformDescriptions =
     {
         new ShaderUniformDescription { Name = "Source", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+        new ShaderUniformDescription { Name = "Wave", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+        new ShaderUniformDescription
+        {
+            Name = PpBlockName,
+            UniformType = ShaderUniformType.Data,
+            SizeInBytes = PpUniforms.SizeInBytes,
+        },
     };
 
     /// <summary>The "combine" stage's inputs: the new frame (ppRT) and the last output (alt[1 − i]).</summary>
@@ -140,13 +196,15 @@ public sealed class RenderPipeline
     /// </summary>
     public static readonly (string Name, ShaderUniformDescription[] Uniforms)[] Shaders =
     {
-        ("pp", PpUniforms),
+        ("pp", PpUniformDescriptions),
         ("combine", CombineUniforms),
         ("swonly", SwOnlyUniforms),
         ("crtlit", CrtLitUniformDescriptions),
     };
 
     private const string CrtLitBlockName = "CrtLit";
+
+    private const string PpBlockName = "Pp";
 
     private IRenderTarget _gameRT = null!;
     private IRenderTarget _ppRT = null!;
@@ -164,6 +222,9 @@ public sealed class RenderPipeline
     private ICamera3D _cam3D = null!;
     private ITexture _shadowMask = null!;
 
+    // The GAMEONLY wave input while idle: the white 1×1 (core.js:124-150).
+    private ITexture _whitePixel = null!;
+
     /// <summary>The final 800×600 image: capture reads it and it is copied to the window.</summary>
     public IRenderTarget OutRT => _outRT;
 
@@ -171,8 +232,10 @@ public sealed class RenderPipeline
     /// Creates the targets, stages, mesh and camera once. All targets are 800×600, Point sampler, one mip level,
     /// except swGradRT (400×300); alt[0] and alt[1] keep their contents between frames (frame feedback).
     /// <paramref name="shadowMask"/> is the already-loaded "shadowmask" texture (64×16 POT: Linear + mipmaps, Wrap).
+    /// <paramref name="whitePixel"/> is the "whitepixel" 1×1 (<c>core.js:124-150</c>), the pp stage's GAMEONLY wave
+    /// input while idle.
     /// </summary>
-    public void CreateResources(IServices services, ITexture shadowMask)
+    public void CreateResources(IServices services, ITexture shadowMask, ITexture whitePixel)
     {
         var surfaces = services.Surfaces;
         var w = (uint)CoordinateHelper.Width;
@@ -191,6 +254,7 @@ public sealed class RenderPipeline
         _swGradRT = surfaces.CreateRenderTarget(400, 300, true, SamplerType.Point, 1);
 
         _shadowMask = shadowMask;
+        _whitePixel = whitePixel;
 
         var stages = services.Stages;
         _pp = CreateShader(stages, "pp");
@@ -241,10 +305,14 @@ public sealed class RenderPipeline
             1000f);
     }
 
-    /// <summary>Sets the crtlit uniform block from the step's CRT parameters.</summary>
+    /// <summary>
+    /// Sets the crtlit uniform block from the step's CRT parameters and the pp block from the step's colour effects,
+    /// blend and base colour.
+    /// </summary>
     public void PreDrawing(IServices services, RenderState state)
     {
         services.Stages.SetCustomShaderUniformValues(_crtLit, CrtLitBlockName, CrtLitUniforms.From(state.Crt));
+        services.Stages.SetCustomShaderUniformValues(_pp, PpBlockName, PpUniforms.From(state));
     }
 
     /// <summary>Queues every pass of <paramref name="plan"/> in order.</summary>
@@ -265,8 +333,8 @@ public sealed class RenderPipeline
                     q.Draw(world, camera, _gameRT);
                     break;
                 case RenderPass.PostProcess _:
-                    // The stand-in declares one texture; T7 binds swGradRT as the wave input when WithWave.
-                    q.CustomShader(_pp, _gameRT, null, null, null, _ppRT);
+                    // The white 1×1 is the idle wave input. T7: bind _swGradRT and set Params.w when WithWave.
+                    q.CustomShader(_pp, _gameRT, _whitePixel, null, null, _ppRT);
                     break;
                 case RenderPass.Combine combine:
                     q.CustomShader(_combine, _ppRT, Resolve(combine.Read), null, null, Resolve(combine.Write));

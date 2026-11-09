@@ -177,8 +177,9 @@ public sealed class RunnyApp : IApplication
         _guiStage = services.Stages.CreateDrawStage();
         // Virtual resolution 800x600, zoom 1: yak2d world/screen then matches the game's world pixels.
         _camera = services.Cameras.CreateCamera2D((uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, 1f);
-        // Targets, shader stages, the CRT mesh and its camera, once; the shadow mask is the texture table's.
-        _pipeline.CreateResources(services, _renderer.Texture("shadowmask"));
+        // Targets, shader stages, the CRT mesh and its camera, once; the shadow mask and the white 1×1 (pp's idle wave
+        // input) are the texture table's.
+        _pipeline.CreateResources(services, _renderer.Texture("shadowmask"), _renderer.Texture("whitepixel"));
         _capture.CreateResources(services);
 
         if (!_scenes.Started)
@@ -212,7 +213,7 @@ public sealed class RunnyApp : IApplication
     {
         // The render camera as the drawn list's step left it; GUI (screen-space) quads ignore it.
         services.Cameras.SetCamera2DFocusAndZoom(_camera, _loop.Requests.CameraPosition, _loop.Requests.CameraZoom);
-        // The crtlit uniform block (std140) from the step's CRT parameters.
+        // The crtlit and pp uniform blocks (std140) from the step's effect state.
         _pipeline.PreDrawing(services, _effects.State);
     }
 

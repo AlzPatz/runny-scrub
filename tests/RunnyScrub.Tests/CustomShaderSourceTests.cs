@@ -61,7 +61,22 @@ public class CustomShaderSourceTests
                     Assert.Equal(ShaderUniformType.Data, d.UniformType);
                     Assert.Contains($"uniform {d.Name}", text);
                     Assert.Contains($"layout(set = {set}, binding = 0) uniform {d.Name}", text);
-                    Assert.Equal(Marshal.SizeOf<CrtLitUniforms>(), (int)d.SizeInBytes);
+                    // The block's size comes from the struct its name belongs to.
+                    int structSize;
+                    switch (d.Name)
+                    {
+                        case "CrtLit":
+                            structSize = Marshal.SizeOf<CrtLitUniforms>();
+                            break;
+                        case "Pp":
+                            structSize = Marshal.SizeOf<PpUniforms>();
+                            break;
+                        default:
+                            Assert.Fail($"no struct is known for the data block {d.Name}");
+                            return;
+                    }
+
+                    Assert.Equal(structSize, (int)d.SizeInBytes);
                     Assert.Equal(0, (int)d.SizeInBytes % 16);
                 }
             }
@@ -75,17 +90,7 @@ public class CustomShaderSourceTests
         Assert.Equal(CrtLitUniforms.SizeInBytes, Marshal.SizeOf<CrtLitUniforms>());
 
         // Every field is a vec4 of the GLSL block, declared in the struct's order (std140: 16 bytes each).
-        var text = ReadShader("crtlit");
-        var fields = typeof(CrtLitUniforms).GetFields(BindingFlags.Public | BindingFlags.Instance);
-        Assert.Equal(8, fields.Length);
-        var last = -1;
-        foreach (var field in fields.OrderBy(f => Marshal.OffsetOf<CrtLitUniforms>(f.Name).ToInt32()))
-        {
-            Assert.Equal(typeof(System.Numerics.Vector4), field.FieldType);
-            var at = text.IndexOf($"vec4 {field.Name};", StringComparison.Ordinal);
-            Assert.True(at > last, $"vec4 {field.Name} missing or out of order in crtlit.glsl");
-            last = at;
-        }
+        AssertBlockMatchesStruct<CrtLitUniforms>(ReadShader("crtlit"), "crtlit", 8);
 
         // The values come from the shared constants (CrtMesh, CrtLighting), so shader and CPU twin agree.
         var p = CrtParameters.Default;
@@ -103,6 +108,56 @@ public class CustomShaderSourceTests
         Assert.Equal(0.14f, u.Mesh.Z);
         Assert.Equal(100f, u.Mesh.W);
         Assert.Equal(new System.Numerics.Vector4((float)c.XScalar, (float)c.YScalar, 800f, 600f), u.Scale);
+    }
+
+    [Fact]
+    public void PpBlock_MatchesTheStruct()
+    {
+        Assert.Equal(96, Marshal.SizeOf<PpUniforms>());
+        Assert.Equal(PpUniforms.SizeInBytes, Marshal.SizeOf<PpUniforms>());
+        Assert.Equal(0, Marshal.SizeOf<PpUniforms>() % 16);
+
+        var text = ReadShader("pp");
+        AssertBlockMatchesStruct<PpUniforms>(text, "pp", 6);
+
+        Assert.Contains("layout(set = 2, binding = 0) uniform Pp", text);
+        Assert.Contains("Texture_Wave", text);
+        Assert.Contains("0.59", text);
+        Assert.Contains("0.11", text);
+        Assert.Contains("mix(", text);
+        // The pixellate grid is anchored bottom-left: the snap runs on the flipped v.
+        Assert.Contains("float vGl = 1.0 - uv.y;", text);
+
+        // From on the real MainScreenStart state (effectscontroller.js:28-33) after one step.
+        var fx = new Effects();
+        EffectsController.Trigger(fx, EffectsPreset.MainScreenStart);
+        fx.Update();
+        var u = PpUniforms.From(fx.State);
+        Assert.Equal(new System.Numerics.Vector4(1f, 0f, 1f, 1f), u.EffectsCurrent);
+        Assert.Equal(new System.Numerics.Vector4(0f, 1f, 0f, 0f), u.EffectsNext);
+        Assert.Equal(new System.Numerics.Vector4(0.5f, 0.9f, 0.7f, 1f), u.MixColourCurrent);
+        Assert.Equal(new System.Numerics.Vector4(1f, 1f, 1f, 1f), u.MixColourNext);
+        Assert.Equal((float)fx.State.Blend, u.Params.X);
+        Assert.Equal((float)fx.State.PixellateDivX, u.Params.Y);
+        Assert.Equal((float)fx.State.PixellateDivY, u.Params.Z);
+        Assert.Equal(0f, u.Params.W);
+        Assert.Equal(new System.Numerics.Vector4(1f, 1f, 1f, 1f), u.BaseColour);
+    }
+
+    // Every public field of T is a Vector4 and appears in the shader as "vec4 <Name>;" in offset order.
+    private static void AssertBlockMatchesStruct<T>(string text, string shader, int fieldCount)
+        where T : struct
+    {
+        var fields = typeof(T).GetFields(BindingFlags.Public | BindingFlags.Instance);
+        Assert.Equal(fieldCount, fields.Length);
+        var last = -1;
+        foreach (var field in fields.OrderBy(f => Marshal.OffsetOf<T>(f.Name).ToInt32()))
+        {
+            Assert.Equal(typeof(System.Numerics.Vector4), field.FieldType);
+            var at = text.IndexOf($"vec4 {field.Name};", StringComparison.Ordinal);
+            Assert.True(at > last, $"vec4 {field.Name} missing or out of order in {shader}.glsl");
+            last = at;
+        }
     }
 
     [Fact]
