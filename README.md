@@ -41,3 +41,15 @@ Example (from `/`, which also proves the working-directory fix):
 ```
 cd / && RUNNY_DEBUG=1 RUNNY_SHOT_DIR=/tmp/shots RUNNY_SHOT_TICKS=5 RUNNY_SHOT_EXIT=1 <repo>/src/RunnyScrub/bin/Debug/net10.0/RunnyScrub
 ```
+
+## Window
+
+The game draws an 800×600 picture, scaled "sharp bilinear" into a resizable window: a nearest-pixel copy to the
+largest whole multiple that fits, then a bilinear copy into a centred 4:3 area, with black bars on the extra axis.
+The window can't be made smaller than 400×300. At start it grows to the largest whole multiple of 800×600 that fits
+the monitor's usable area (minus room for the title bar). F11 or Alt+Enter toggles borderless fullscreen, and Esc
+leaves it. Nothing is remembered between runs.
+
+In a check run (any `RUNNY_SHOT_*`, `RUNNY_INPUT_SCRIPT` or `RUNNY_AUTOCLICK_TICKS` set to a non-empty value) the
+window stays 800×600 and the fullscreen keys are off. Captures are always the 800×600 game image, whatever the window
+size.

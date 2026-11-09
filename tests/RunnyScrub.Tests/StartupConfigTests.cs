@@ -44,8 +44,8 @@ public class StartupConfigTests
         Assert.Equal("Runny Scrub", RunnyApp.WindowTitle);
         Assert.Equal(800, (int)config.WindowWidth);
         Assert.Equal(600, (int)config.WindowHeight);
-        // Fixed 800x600 until the window ticket (T17).
-        Assert.False(config.WindowIsResizable);
+        // Resizable; the window grows to the default size in CreateResources outside check runs (T17).
+        Assert.True(config.WindowIsResizable);
         Assert.Equal(RunnyApp.TextureFolderRoot, config.TextureFolderRootName);
         Assert.Equal(RunnyApp.FontFolder, config.FontFolder);
     }

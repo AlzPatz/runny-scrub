@@ -8,16 +8,19 @@ using RunnyScrub.Tools;
 namespace RunnyScrub;
 
 /// <summary>
-/// The yak2d application shell: a fixed 800×600 window titled "Runny Scrub" (scaling, resizing and fullscreen come in
-/// T17), a fixed 60 Hz logic step in the original update order (<see cref="GameLoop"/>), the last step's
+/// The yak2d application shell: a window titled "Runny Scrub", a fixed 60 Hz logic step in the original update order (<see cref="GameLoop"/>), the last step's
 /// draw list redrawn every frame. World sprites and GUI sprites go to two draw stages; the live shockwaves'
 /// gradient quads (<see cref="ShockwaveQuads"/>) go to a third, alpha-blended stage drawn into the gradient buffer.
 /// Every frame the
 /// <see cref="PassPlanner"/> lists the effects passes for the step's <see cref="RenderState"/> and the
 /// <see cref="RenderPipeline"/> runs them: the world into gameRT (cleared black), then pp, the frame-feedback combine (ping-pong
 /// alt[0]/alt[1]), the CRT (crtlit then the curved mesh) when it is on, and the GUI drawn last over the CRT output
-/// (only an ALL-mode shockwave pass may follow it). Frame capture reads the pipeline's 800×600 outRT, which is then
-/// copied straight to the window. The app starts on Click To Play (<see cref="RunnyGame"/>: Click To Play → splash →
+/// (only an ALL-mode shockwave pass may follow it). Frame capture reads the pipeline's 800×600 outRT before any
+/// window copy (<see cref="Present"/>). The window is resizable and the 800×600 picture is scaled into it "sharp
+/// bilinear", keeping 4:3 with black bars (<see cref="WindowLayout"/>). F11 or Alt+Enter toggles borderless fullscreen
+/// and Esc leaves it (<see cref="NextDisplayState"/>). At start the window grows to the largest whole multiple of
+/// 800×600 that fits the monitor's usable area. In a check run (<see cref="WindowSettings.CheckMode"/>) the window
+/// stays 800×600 and the fullscreen keys are off. Nothing is remembered between runs. The app starts on Click To Play (<see cref="RunnyGame"/>: Click To Play → splash →
 /// main); with <c>RUNNY_DEBUG=1</c> the <see cref="SmokeScene"/> comes first and Tab cycles the scenes
 /// (<see cref="DebugSettings"/>), and the CRT is turned on (<see cref="ApplyDebugEffects"/>), so the smoke scene is
 /// drawn through the CRT path. If the audio device can't start,
@@ -33,6 +36,10 @@ public sealed class RunnyApp : IApplication
     private readonly Effects _effects = new();
 
     private readonly DebugSettings _debug = DebugSettings.FromEnvironment();
+    private readonly WindowSettings _window = WindowSettings.FromEnvironment();
+
+    // The window isn't auto-cleared: it is cleared to black so the letterbox bars are black.
+    private static readonly Colour Black = new(0f, 0f, 0f, 1f);
 
     private SoundStartup _audio = null!;
     private SoundManager _sound = null!;
@@ -56,6 +63,16 @@ public sealed class RunnyApp : IApplication
     private int _ping;
     // GameLoop.Tick counts completed fixed steps; tick N is the state after N steps (tick 60 = one second of logic).
     private readonly FrameCapture _capture = new(CaptureSettings.FromEnvironment());
+    // OutRT (800x600, Point sampler) is copied nearest-pixel into _prescaled (800N x 600N, Linear sampler), and
+    // _prescaled is copied bilinear into the centred 4:3 _letterbox viewport of the window: "sharp bilinear". The
+    // sampler used by a Copy is the source's.
+    private IRenderTarget _prescaled = null!;
+    private IViewport _letterbox = null!;
+    private WindowLayout _layout = WindowLayout.Fit((int)CoordinateHelper.Width, (int)CoordinateHelper.Height);
+    // Set when the swapchain is re-created (or resources are made), so PreDrawing rebuilds the viewport.
+    private bool _layoutStale;
+    // The default size is applied once; a repeated CreateResources must not undo a size the user has chosen since.
+    private bool _defaultSizeApplied;
 
     // Asset locations, relative to the current directory (Program.cs sets it to AppContext.BaseDirectory).
     // Shared with AssetPathTests, which checks them against the build output.
@@ -84,8 +101,8 @@ public sealed class RunnyApp : IApplication
         // StartupConfig.WindowWidth/WindowHeight are int.
         WindowWidth = (int)CoordinateHelper.Width,
         WindowHeight = (int)CoordinateHelper.Height,
-        // Fixed 800x600 until T17 brings scaling and resizing.
-        WindowIsResizable = false,
+        // The start size stays 800x600; CreateResources grows it to the default size outside check runs.
+        WindowIsResizable = true,
         // Assets are linked into the output under assets/ by the csproj.
         TextureFolderRootName = TextureFolderRoot,
         FontFolder = FontFolder,
@@ -150,18 +167,50 @@ public sealed class RunnyApp : IApplication
 
     /// <summary>
     /// One update's mouse input: every button field comes from yak2d's per-update flags; <see cref="StepInput"/>
-    /// latches the edges between steps. Window pixels are game pixels (the window is fixed 800×600). The game reads
-    /// only the left button; touch is not ported (Q7).
+    /// latches the edges between steps. The real mouse is mapped from window pixels to game pixels through the
+    /// letterbox (<see cref="WindowLayout.WindowToGame"/>); a pointer in a black bar is "not over the window" (not
+    /// clamped), so a click there is ignored like a click outside the window. The game reads only the left button;
+    /// touch is not ported (Q7).
     /// </summary>
-    public static FrameInput SampleInput(IInput input) => new(
-        LeftPressed: input.WasMousePressedThisFrame(MouseButton.Left),
-        LeftReleased: input.WasMouseReleasedThisFrame(MouseButton.Left),
-        LeftHeld: input.IsMouseCurrentlyPressed(MouseButton.Left),
-        RightPressed: input.WasMousePressedThisFrame(MouseButton.Right),
-        RightReleased: input.WasMouseReleasedThisFrame(MouseButton.Right),
-        RightHeld: input.IsMouseCurrentlyPressed(MouseButton.Right),
-        MousePosition: input.MousePosition,
-        MouseOverWindow: input.IsMouseOverWindow);
+    public static FrameInput SampleInput(IInput input, WindowLayout layout)
+    {
+        var (game, inside) = layout.WindowToGame(input.MousePosition);
+        return new FrameInput(
+            LeftPressed: input.WasMousePressedThisFrame(MouseButton.Left),
+            LeftReleased: input.WasMouseReleasedThisFrame(MouseButton.Left),
+            LeftHeld: input.IsMouseCurrentlyPressed(MouseButton.Left),
+            RightPressed: input.WasMousePressedThisFrame(MouseButton.Right),
+            RightReleased: input.WasMouseReleasedThisFrame(MouseButton.Right),
+            RightHeld: input.IsMouseCurrentlyPressed(MouseButton.Right),
+            MousePosition: game,
+            MouseOverWindow: input.IsMouseOverWindow && inside);
+    }
+
+    /// <summary>
+    /// The fullscreen keys: F11 released, or Enter released while either Alt is held, toggles between borderless
+    /// fullscreen and <see cref="DisplayState.Normal"/>; Esc released in borderless fullscreen goes back to Normal.
+    /// Anything else, or a check run, gives null (no change). Exclusive fullscreen is never chosen.
+    /// </summary>
+    public static DisplayState? NextDisplayState(
+        DisplayState current, bool f11Released, bool enterReleased, bool altHeld, bool escReleased, bool checkMode)
+    {
+        if (checkMode)
+        {
+            return null;
+        }
+
+        if (f11Released || (enterReleased && altHeld))
+        {
+            return current == DisplayState.BorderlessFullScreen ? DisplayState.Normal : DisplayState.BorderlessFullScreen;
+        }
+
+        if (escReleased && current == DisplayState.BorderlessFullScreen)
+        {
+            return DisplayState.Normal;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Debug keys: a Tab release cycles the scenes, only with <c>RUNNY_DEBUG=1</c>. The skip is a hard audio cut:
@@ -190,6 +239,34 @@ public sealed class RunnyApp : IApplication
         // input) are the texture table's.
         _pipeline.CreateResources(services, _renderer.Texture("shadowmask"), _renderer.Texture("whitepixel"));
         _capture.CreateResources(services);
+        _prescaled = services.Surfaces.CreateRenderTarget(
+            (uint)_layout.IntermediateWidth, (uint)_layout.IntermediateHeight, false, SamplerType.Linear, 1);
+        _letterbox = services.Stages.CreateViewport((uint)_layout.X, (uint)_layout.Y, (uint)_layout.W, (uint)_layout.H);
+        _layoutStale = true;
+
+        // Default size: the largest whole multiple of 800x600 that fits the monitor's usable area, once, never in a
+        // check run. If the monitor can't be queried the window stays 800x600. Nothing is written to disk.
+        if (!_window.CheckMode && !_defaultSizeApplied)
+        {
+            _defaultSizeApplied = true;
+            SetMinimumWindowSize();
+            var display = services.Display;
+            var bounds = UsableBoundsForWindow(
+                display.WindowPositionX,
+                display.WindowPositionY,
+                (int)display.WindowResolutionWidth,
+                (int)display.WindowResolutionHeight);
+            if (bounds is { } b)
+            {
+                var n = WindowLayout.DefaultScale(b.W, b.H);
+                var w = (int)CoordinateHelper.Width * n;
+                var h = (int)CoordinateHelper.Height * n;
+                display.SetWindowResolution((uint)w, (uint)h);
+                // Under Wayland the compositor may ignore the position.
+                display.WindowPositionX = b.X + ((b.W - w) / 2);
+                display.WindowPositionY = b.Y + ((b.H - h) / 2);
+            }
+        }
 
         if (!_scenes.Started)
         {
@@ -199,8 +276,97 @@ public sealed class RunnyApp : IApplication
         return true;
     }
 
+    /// <summary>
+    /// Sets the SDL window's minimum size to <see cref="WindowLayout.MinWindowWidth"/>×<see cref="WindowLayout.MinWindowHeight"/>
+    /// in SDL window units (yak2d has no window-size API), so a corner drag can't shrink the window to nothing.
+    /// SDL numbers windows from 1 and this app has one, so the first non-null window for ids 1..8 is used. Called only
+    /// from <see cref="CreateResources"/>, after the window exists. Any failure (no window, exception) is silent: the
+    /// game then runs without a minimum. The default size is never below the minimum (DefaultScale is at least 1, so
+    /// at least 800×600), so it needs no clamp.
+    /// </summary>
+    private static unsafe void SetMinimumWindowSize()
+    {
+        try
+        {
+            var sdl = global::Silk.NET.SDL.SdlProvider.SDL.Value;
+            for (uint id = 1; id <= 8; id++)
+            {
+                var window = sdl.GetWindowFromID(id);
+                if (window != null)
+                {
+                    sdl.SetWindowMinimumSize(window, WindowLayout.MinWindowWidth, WindowLayout.MinWindowHeight);
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            // Silent by design: no minimum size.
+        }
+    }
+
+    /// <summary>
+    /// The usable area of the monitor holding the window's centre, else display 0, from SDL (yak2d has no
+    /// monitor API), in the SDL/X11 window's own pixel units (under Wayland via Xwayland that is Xwayland's scaled
+    /// space, not the panel's pixels), clamped to that monitor's bounds by <see cref="WindowLayout.ClampToDisplay"/>.
+    /// Called only from <see cref="CreateResources"/>, after the window exists. Any failure or exception gives null.
+    /// </summary>
+    private static (int X, int Y, int W, int H)? UsableBoundsForWindow(int windowX, int windowY, int windowW, int windowH)
+    {
+        try
+        {
+            var sdl = global::Silk.NET.SDL.SdlProvider.SDL.Value;
+            var count = sdl.GetNumVideoDisplays();
+            if (count < 1)
+            {
+                return null;
+            }
+
+            var cx = windowX + (windowW / 2);
+            var cy = windowY + (windowH / 2);
+            var chosen = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var rect = default(global::Silk.NET.Maths.Rectangle<int>);
+                if (sdl.GetDisplayBounds(i, ref rect) == 0
+                    && cx >= rect.Origin.X && cx < rect.Origin.X + rect.Size.X
+                    && cy >= rect.Origin.Y && cy < rect.Origin.Y + rect.Size.Y)
+                {
+                    chosen = i;
+                    break;
+                }
+            }
+
+            var usable = default(global::Silk.NET.Maths.Rectangle<int>);
+            if (sdl.GetDisplayUsableBounds(chosen, ref usable) != 0)
+            {
+                return null;
+            }
+
+            var bounds = default(global::Silk.NET.Maths.Rectangle<int>);
+            if (sdl.GetDisplayBounds(chosen, ref bounds) != 0)
+            {
+                return null;
+            }
+
+            // Under X11 the usable area can span every monitor; keep only the chosen display's part of it.
+            return WindowLayout.ClampToDisplay(
+                (usable.Origin.X, usable.Origin.Y, usable.Size.X, usable.Size.Y),
+                (bounds.Origin.X, bounds.Origin.Y, bounds.Size.X, bounds.Size.Y));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public void ProcessMessage(FrameworkMessage msg, IServices services)
     {
+        // yak2d resizes the swapchain itself after a resize or display-state change; rebuild the letterbox for it.
+        if (msg == FrameworkMessage.SwapChainFramebufferReCreated)
+        {
+            _layoutStale = true;
+        }
     }
 
     public bool Update(IServices services, float timeSinceLastUpdateSeconds)
@@ -209,10 +375,24 @@ public sealed class RunnyApp : IApplication
         _audio.Update(MiniAudioBackend.UpdateContext);
 
         // Whole fixed steps in the original order (core.js:378-386); see GameLoop.
-        _loop.Frame(timeSinceLastUpdateSeconds, SampleInput(services.Input));
+        _loop.Frame(timeSinceLastUpdateSeconds, SampleInput(services.Input, _layout));
 
         // Debug: cycle scenes (RUNNY_DEBUG=1 only).
         HandleDebugKeys(_debug.Enabled, services.Input.WasKeyReleasedThisFrame(KeyCode.Tab), _scenes, _sound);
+
+        // F11 / Alt+Enter / Esc: borderless fullscreen (off in check runs).
+        var input = services.Input;
+        var next = NextDisplayState(
+            services.Display.DisplayState,
+            input.WasKeyReleasedThisFrame(KeyCode.F11),
+            input.WasKeyReleasedThisFrame(KeyCode.Enter),
+            input.IsKeyCurrentlyPressed(KeyCode.AltLeft) || input.IsKeyCurrentlyPressed(KeyCode.AltRight),
+            input.WasKeyReleasedThisFrame(KeyCode.Escape),
+            _window.CheckMode);
+        if (next is { } state)
+        {
+            services.Display.SetDisplayState(state);
+        }
 
         // False ends the yak2d loop: only once the last capture is written and RUNNY_SHOT_EXIT=1.
         return !_capture.ExitRequested;
@@ -220,6 +400,26 @@ public sealed class RunnyApp : IApplication
 
     public void PreDrawing(IServices services, float timeSinceLastDrawSeconds, float timeSinceLastUpdateSeconds)
     {
+        // Refit the letterbox when the window size changed or the swapchain was re-created; the prescale target is
+        // rebuilt only when its whole-number multiple N changes. The camera and the pipeline's targets stay 800x600.
+        var w = (int)services.Display.WindowResolutionWidth;
+        var h = (int)services.Display.WindowResolutionHeight;
+        if (_layoutStale || w != _layout.WindowWidth || h != _layout.WindowHeight)
+        {
+            var next = WindowLayout.Fit(w, h);
+            services.Stages.DestroyViewport(_letterbox);
+            _letterbox = services.Stages.CreateViewport((uint)next.X, (uint)next.Y, (uint)next.W, (uint)next.H);
+            if (next.N != _layout.N)
+            {
+                services.Surfaces.DestroySurface(_prescaled);
+                _prescaled = services.Surfaces.CreateRenderTarget(
+                    (uint)next.IntermediateWidth, (uint)next.IntermediateHeight, false, SamplerType.Linear, 1);
+            }
+
+            _layout = next;
+            _layoutStale = false;
+        }
+
         // The render camera as the drawn list's step left it; GUI (screen-space) quads ignore it.
         services.Cameras.SetCamera2DFocusAndZoom(_camera, _loop.Requests.CameraPosition, _loop.Requests.CameraZoom);
         // The crtlit, pp and combine uniform blocks (std140) from the step's effect state.
@@ -256,10 +456,30 @@ public sealed class RunnyApp : IApplication
         _pipeline.Render(queue, plan, _worldStage, _guiStage, _swStage, _camera);
         // graphics.js:1855-1869: the ping-pong index flips per rendered frame, only when combine ran.
         _ping = plan.NextPing;
-        // Capture reads the 800x600 outRT before the window copy.
-        _capture.Rendering(queue, _pipeline.OutRT);
-        // The window is 800x600 too: a straight copy.
-        queue.Copy(_pipeline.OutRT, windowRenderTarget);
+        Present(queue, _capture, _pipeline.OutRT, _prescaled, _letterbox, windowRenderTarget);
+    }
+
+    /// <summary>
+    /// The end of every frame: capture reads the 800×600 <paramref name="outRT"/> first, before any window copy, so
+    /// shots are 800×600 whatever the window size; then the window is cleared black (the bars), outRT is copied
+    /// nearest-pixel into <paramref name="prescaled"/> (outRT's Point sampler: 800N×600N), and prescaled is copied
+    /// bilinear (its Linear sampler) into the centred 4:3 <paramref name="letterbox"/> viewport of the window. Static so
+    /// the capture wiring can be tested with fakes (CaptureWiringTests).
+    /// </summary>
+    public static void Present(
+        IRenderQueue queue,
+        FrameCapture capture,
+        IRenderTarget outRT,
+        IRenderTarget prescaled,
+        IViewport letterbox,
+        IRenderTarget window)
+    {
+        capture.Rendering(queue, outRT);
+        queue.ClearColour(window, Black);
+        queue.Copy(outRT, prescaled);
+        queue.SetViewport(letterbox);
+        queue.Copy(prescaled, window);
+        queue.RemoveViewport();
     }
 
     public void Shutdown()
