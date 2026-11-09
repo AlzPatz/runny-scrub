@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RunnyScrub/RunnyScrub.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RunnyScrub.Tests/RunnyScrub.Tests.csproj" />
+  </Folder>
+</Solution>
