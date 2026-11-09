@@ -2,6 +2,8 @@ using System.Numerics;
 using RunnyScrub.Engine;
 using RunnyScrub.Graphics;
 using RunnyScrub.Scenes;
+using RunnyScrub.Scenes.Menu;
+using RunnyScrub.Score;
 
 namespace RunnyScrub.Tests;
 
@@ -267,6 +269,265 @@ public class DirectorMenuTests
         Assert.Equal(x, menu.Director.CameraFocusX);
         Assert.Equal(y, menu.Director.CameraFocusY);
         Assert.Equal(1, started);
+    }
+
+    // Key centres of MenuKeyboard(70, 219, 730, 482): KeyWidth 66, key height 65.75 (menu_keyboard.js:141-190).
+    private static readonly (double X, double Y) KeyR = (301, 318);
+    private static readonly (double X, double Y) KeyU = (499, 318);
+    private static readonly (double X, double Y) KeyN = (532, 449);
+    private static readonly (double X, double Y) Key1 = (169, 252);
+    private static readonly (double X, double Y) KeyDel = (680, 449);
+    private static readonly (double X, double Y) KeyX = (268, 449);
+
+    // From main: Set Name, then the 91 steps of login_in (45 + 45 + 1) to "login".
+    private static Menu AtLogin()
+    {
+        var menu = AtMain();
+        menu.Release(197, 340);
+        for (var i = 0; i < 91; i++)
+        {
+            menu.Step();
+        }
+
+        Assert.Equal("login", menu.Director.State);
+        return menu;
+    }
+
+    private static void Press(Menu menu, (double X, double Y) key) => menu.Release(key.X, key.Y);
+
+    [Fact]
+    public void A6_SetName_OpensTheEntryScreen_LoginIn45Plus45Plus1()
+    {
+        var menu = AtMain();
+        menu.Director.Textbox.Text = "stale";
+        var waves = menu.Fx.NumActiveShockWaves;
+
+        menu.Release(197, 340);
+        Assert.Equal("login_in", menu.Director.State);
+        Assert.Equal(0, menu.Director.NuStage);
+        Assert.Equal(Director.NameEntryTitle, menu.Director.TitleText!.Text);
+        Assert.Equal("", menu.Director.Textbox.Text);
+        // director.js:354: the button's wave.
+        Assert.Equal(waves + 1, menu.Fx.NumActiveShockWaves);
+
+        Assert.Equal(45, StepsPast(MainWorld.NuS1Time));
+        Assert.Equal(45, StepsPast(MainWorld.NuS2Time));
+        for (var i = 0; i < 90; i++)
+        {
+            menu.Step();
+            Assert.Equal("login_in", menu.Director.State);
+        }
+
+        menu.Step();
+        Assert.Equal("login", menu.Director.State);
+    }
+
+    [Fact]
+    public void A6_Keyboard_TypesRun1_Del_OkSaves_LoginOut1Plus45Plus45_ChangeName()
+    {
+        var menu = AtLogin();
+        var saved = new List<string>();
+        menu.Director.OnPlayerNameSaved = saved.Add;
+
+        foreach (var (key, expected) in new[] { (KeyR, "R"), (KeyU, "RU"), (KeyN, "RUN"), (Key1, "RUN1"),
+                     (KeyDel, "RUN"), (Key1, "RUN1") })
+        {
+            var waves = menu.Fx.NumActiveShockWaves;
+            Press(menu, key);
+            Assert.Equal(expected, menu.Director.Textbox.Text);
+            // menu_keyboard.js:40: one wave per key hit.
+            Assert.Equal(waves + 1, menu.Fx.NumActiveShockWaves);
+            Assert.Equal("login", menu.Director.State);
+        }
+
+        Assert.Empty(saved);
+        menu.Release(603, 530);
+        Assert.Equal("RUN1", menu.Director.PlayerName);
+        Assert.Equal(new[] { "RUN1" }, saved);
+        Assert.Equal("", menu.Director.Textbox.Text);
+        Assert.Equal("login_out", menu.Director.State);
+        Assert.Equal(2, menu.Director.NuStage);
+
+        for (var i = 0; i < 90; i++)
+        {
+            menu.Step();
+            Assert.Equal("login_out", menu.Director.State);
+        }
+
+        menu.Step();
+        Assert.Equal("main", menu.Director.State);
+        // checkAndSetButtons on the way back (as Q25): the label shows the name at once.
+        Assert.Equal("Change Name", menu.Director.ButtonsLogin!.Text);
+        Assert.Equal(new[] { "RUN1" }, saved);
+    }
+
+    [Fact]
+    public void A6_Cancel_KeepsTheOldName_AndSavesNothing()
+    {
+        var menu = AtMain();
+        menu.Director.PlayerName = "OLD";
+        menu.Release(197, 340);
+        for (var i = 0; i < 91; i++)
+        {
+            menu.Step();
+        }
+
+        Assert.Equal("login", menu.Director.State);
+        var calls = 0;
+        menu.Director.OnPlayerNameSaved = _ => calls++;
+        Press(menu, KeyX);
+        Assert.Equal("X", menu.Director.Textbox.Text);
+
+        var waves = menu.Fx.NumActiveShockWaves;
+        menu.Release(197, 530);
+        Assert.Equal("login_out", menu.Director.State);
+        Assert.Equal(waves + 1, menu.Fx.NumActiveShockWaves);
+        Assert.Equal("OLD", menu.Director.PlayerName);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void A6_OkWithEmptyText_ChangesNothing()
+    {
+        var menu = AtLogin();
+        var calls = 0;
+        menu.Director.OnPlayerNameSaved = _ => calls++;
+        Assert.Equal("", menu.Director.Textbox.Text);
+
+        menu.Release(603, 530);
+        Assert.Equal("login", menu.Director.State);
+        Assert.Null(menu.Director.PlayerName);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void A6_LoginDrawList_HasTextEntryButtons_Underlines_Fps_Keyboard()
+    {
+        var menu = AtLogin();
+        var draw = menu.Step();
+        var texts = draw.Requests.OfType<TextRequest>().ToArray();
+        var labels = texts.Select(t => t.Text).ToArray();
+
+        Assert.Contains("O.K.", labels);
+        Assert.Contains("Cancel", labels);
+        Assert.Contains("Q", labels);
+        Assert.Equal(Director.NameEntryTitle, menu.Director.TitleText!.Text);
+        // director.js:2122-2123 at fraction 1: y 505.
+        Assert.Contains(new TextRequest(true, "60 FPS", "minstrel_36", 36f, 400f, 505f, 0.5f, Justify.Centre,
+            0f, 1f, 0f, 1f), texts);
+
+        var bars = draw.Requests.OfType<SpriteRequest>()
+            .Where(r => r.Gui && r.Tex == "whitepixel" && r.H == 5f)
+            .Select(r => (r.X, r.Y, r.W))
+            .ToArray();
+        Assert.Contains((197f, 493f, 256f), bars);
+        Assert.Contains((603f, 493f, 256f), bars);
+        Assert.Contains((400f, 150f, 662f), bars);
+
+        // director.js:2071-2072
+        var ok = menu.Director.ButtonsOk!;
+        var cancel = menu.Director.ButtonsCancel!;
+        Assert.Equal(("O.K.", 603.0, 530.0), (ok.Text, ok.X, ok.Y));
+        Assert.Equal(("Cancel", 197.0, 530.0), (cancel.Text, cancel.X, cancel.Y));
+    }
+
+    private static FakeScoreBoard TwelveEntryBoard() => new(FakeBoardMode.Completed)
+    {
+        Top = Enumerable.Range(1, 12)
+            .Select(i => new ScoreEntry("NAME" + i, 1300 - (100 * i), 0, 0, 0, "t" + i, DateTimeOffset.UnixEpoch))
+            .ToList(),
+    };
+
+    private static StepDrawList StepToHighscore(Menu menu)
+    {
+        menu.Release(197, 412);
+        // 45 + 45 + 1 steps of highscore_in, then one "highscore" step.
+        for (var i = 0; i < 91; i++)
+        {
+            menu.Step();
+        }
+
+        Assert.Equal("highscore", menu.Director.State);
+        return menu.Step();
+    }
+
+    // The champions rows are the only texts at the text box's text depth (buttons and title draw at ButtonDepth).
+    private static TextRequest[] RowTexts(StepDrawList draw) =>
+        draw.Requests.OfType<TextRequest>().Where(t => t.Depth == (float)MenuStyle.TextboxTxtDepth).ToArray();
+
+    [Fact]
+    public void ViewChampions_ShowsTheTopTen_InBoardOrder_InsideTheBox()
+    {
+        var menu = AtMain();
+        var board = TwelveEntryBoard();
+        menu.Director.ScoreBoard = board;
+
+        var draw = StepToHighscore(menu);
+        Assert.Equal("highscore", menu.Director.State);
+        Assert.Equal(new[] { Director.ChampionsCount }, board.TopRequests);
+        Assert.Equal(10, Director.ChampionsCount);
+
+        var texts = RowTexts(draw);
+        // 10 rows of two texts each: "rank. name" and the score.
+        Assert.Equal(20, texts.Length);
+        var rows = texts.Where(t => t.Justify == Justify.Left).ToArray();
+        Assert.Equal(Enumerable.Range(1, 10).Select(i => $"{i}. NAME{i}"), rows.Select(r => r.Text));
+        var all = draw.Requests.OfType<TextRequest>().ToArray();
+        Assert.DoesNotContain(all, t => t.Text.Contains("NAME11", StringComparison.Ordinal));
+        Assert.DoesNotContain(all, t => t.Text.Contains("NAME12", StringComparison.Ordinal));
+
+        var box = menu.Director.Textbox;
+        var top = box.TableDisplayY - (0.5 * box.TableDisplayH);
+        var bottom = box.TableDisplayY + (0.5 * box.TableDisplayH);
+        var left = box.TableDisplayX - (0.5 * box.TableDisplayW);
+        var right = box.TableDisplayX + (0.5 * box.TableDisplayW);
+        for (var i = 0; i < 10; i++)
+        {
+            var row = rows[i];
+            var expectedScore = (1200 - (100 * i)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var score = texts.Single(t => t.Text == expectedScore && t.Y == row.Y && t.Justify == Justify.Right);
+            Assert.Equal(Justify.Left, row.Justify);
+            Assert.Equal((float)MenuStyle.TextboxTxtDepth, row.Depth);
+            Assert.Equal((float)MenuStyle.TextboxTxtDepth, score.Depth);
+            Assert.Equal(((float)box.ColTxt.R, (float)box.ColTxt.G, (float)box.ColTxt.B, (float)box.ColTxt.A),
+                (row.R, row.G, row.B, row.A));
+            Assert.True(row.Y >= top && row.Y + ChampionsTable.Size <= bottom, $"row {i} outside the box");
+            Assert.True(row.X > left && score.X < right, $"row {i} outside the box");
+            Assert.Equal((float)(top + ChampionsTable.FirstRowTop + (ChampionsTable.RowStep * i)), row.Y);
+        }
+
+        // The title is unchanged.
+        Assert.Equal("HIGHSCORE TABLE", menu.Director.TitleText!.Text);
+        // Still one lookup per visit.
+        menu.Step();
+        Assert.Equal(new[] { 10 }, board.TopRequests);
+    }
+
+    [Theory]
+    [InlineData(FakeBoardMode.Faulted)]
+    [InlineData(FakeBoardMode.Throws)]
+    public void ViewChampions_AFailedLookup_DrawsNoRows(FakeBoardMode mode)
+    {
+        var menu = AtMain();
+        var board = new FakeScoreBoard(mode) { Top = TwelveEntryBoard().Top };
+        menu.Director.ScoreBoard = board;
+
+        var draw = StepToHighscore(menu);
+        Assert.Equal(new[] { 10 }, board.TopRequests);
+        Assert.Empty(menu.Director.Champions);
+        Assert.Empty(RowTexts(draw));
+        Assert.DoesNotContain(draw.Requests.OfType<TextRequest>(), t => t.Text.Contains("NAME", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ViewChampions_NoBoard_DrawsNoRows()
+    {
+        var menu = AtMain();
+        Assert.Null(menu.Director.ScoreBoard);
+
+        var draw = StepToHighscore(menu);
+        Assert.Empty(menu.Director.Champions);
+        Assert.Empty(RowTexts(draw));
     }
 
     [Fact]

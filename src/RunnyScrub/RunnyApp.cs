@@ -140,13 +140,28 @@ public sealed class RunnyApp : IApplication
         _random = new Mulberry32(SeedSettings.FromEnvironment().Seed ?? SeedSettings.RandomSeed());
         // The local score board and this install's token (the start box asks the board for the personal best). If
         // the data folder can't be used, one stderr line and the game runs without a board (an instant empty reply).
+        // The player name (A6) lives in the file "name" next to the token; a failed save is one stderr line.
         IScoreBoard? board = null;
         var token = "";
+        string? playerName = null;
+        Action<string>? savePlayerName = null;
         try
         {
             var folder = LocalFileScoreBoard.DefaultFolder();
             token = InstallToken.LoadOrCreate(folder);
             board = new LocalFileScoreBoard(folder);
+            playerName = PlayerNameFile.Load(folder);
+            savePlayerName = name =>
+            {
+                try
+                {
+                    PlayerNameFile.Save(folder, name);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine($"Name not saved: {e.Message}");
+                }
+            };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -155,7 +170,7 @@ public sealed class RunnyApp : IApplication
 
         var recorder = new InputRecorder();
         _scenes = new SceneManager(CreateScenes(_sprites, _effects, _gameCamera, _random, _debug.Enabled, board, token,
-            recorder));
+            recorder, playerName, savePlayerName));
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
         // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list. In capture runs
         // (lockstep) no step runs either while the last completed step has not been rendered, so the feedback advances
@@ -190,7 +205,8 @@ public sealed class RunnyApp : IApplication
     /// at start. With <paramref name="includeDebugScenes"/> (<c>RUNNY_DEBUG=1</c>): the <see cref="SmokeScene"/> first
     /// (current at start), then the game's screens, so Tab cycles into the game. <paramref name="random"/> is the
     /// global stream the game's screens draw from. <paramref name="scoreBoard"/>, <paramref name="installToken"/> and
-    /// <paramref name="recorder"/> go to the game logic (<see cref="RunnyGame.Create"/>).
+    /// <paramref name="recorder"/> go to the game logic (<see cref="RunnyGame.Create"/>), <paramref name="playerName"/>
+    /// and <paramref name="savePlayerName"/> to the director's name entry.
     /// </summary>
     public static IReadOnlyList<IScene> CreateScenes(
         SpriteBatch sprites,
@@ -200,9 +216,12 @@ public sealed class RunnyApp : IApplication
         bool includeDebugScenes,
         IScoreBoard? scoreBoard = null,
         string installToken = "",
-        InputRecorder? recorder = null)
+        InputRecorder? recorder = null,
+        string? playerName = null,
+        Action<string>? savePlayerName = null)
     {
-        var game = RunnyGame.Create(effects, camera, random, sprites, scoreBoard, installToken, recorder);
+        var game = RunnyGame.Create(effects, camera, random, sprites, scoreBoard, installToken, recorder, playerName,
+            savePlayerName);
         if (includeDebugScenes)
         {
             return new IScene[] { new SmokeScene(sprites) }.Concat(game).ToArray();

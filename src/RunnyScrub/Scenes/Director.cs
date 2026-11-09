@@ -2,6 +2,7 @@ using System.Numerics;
 using RunnyScrub.Engine;
 using RunnyScrub.Graphics;
 using RunnyScrub.Scenes.Menu;
+using RunnyScrub.Score;
 
 namespace RunnyScrub.Scenes;
 
@@ -10,9 +11,11 @@ namespace RunnyScrub.Scenes;
 /// <c>update</c> (<c>:162-1335</c>) with the entry actions of <c>changestate_menu</c> (<c>:1433-1567</c>) up to Play
 /// pressed and the <c>game_in</c> hand-off (T12): <c>start → bg_grayborder_in → bg_frame_in → main_in → main</c>,
 /// <c>main → main_out → bg_frame_out → game_in → game</c> (the <c>game</c> state runs <see cref="GameLogic"/>, T13), and the View Champions shell
-/// <c>highscore_in/highscore/highscore_out</c>, and the end screen's draws and Re-Try/Quit input the game logic calls
-/// (<c>:1394-1431</c>, T14). Not ported: login_*, newuser_* (no logins; Q12 goes with them), info_*
-/// (Q14, unreachable), bg_grayborder_out and game_out (empty in the JS). The <c>main</c> values it reads are
+/// <c>highscore_in/highscore/highscore_out</c> with the champions rows (T15), the end screen's draws and Re-Try/Quit
+/// input the game logic calls (<c>:1394-1431</c>, T14), and the A6 name entry <c>login_in/login/login_out</c> (T15:
+/// the username screen of <c>:390-488, :750-800</c> without the password step or the server call). Not ported:
+/// the password states, newuser_* (no logins; Q12 goes with them), info_* (Q14, unreachable), bg_grayborder_out and
+/// game_out (empty in the JS). The <c>main</c> values it reads are
 /// <see cref="MainWorld"/>'s constants; <c>main.nu_stage</c> is <see cref="NuStage"/> here (only the director reads it).
 /// </summary>
 /// <remarks>
@@ -57,13 +60,50 @@ public sealed class Director
         ToggleBarebones = MenuToggle.Barebones();
         ToggleHalfSparkly = MenuToggle.HalfSparkly();
         ToggleBellsNWhistles = MenuToggle.BellsNWhistles();
-        // director.js:112: the on-screen keyboard is for name entry, a later ticket.
+        // director.js:112: the on-screen keyboard of the name entry (A6).
+        Keyboard = new MenuKeyboard(new FxShockwaves(fx), 70, 219, 730, 482, "snappy_38", 38,
+            new Col4(0.8, 0.8, 0.8, 0.8), 2.0);
         // director.js:6: the server message box (minstrel_36 at size 32, as written).
         Server = new WebServices(measure, random, "minstrel_36", 32, new Col4(0.7, 0.6, 0.1, 0.8));
     }
 
+    /// <summary>
+    /// The name-entry screen's title (<c>director.js:1512</c>, the <c>login_in</c> entry that <c>buttons_login</c>
+    /// leads to).
+    /// </summary>
+    public const string NameEntryTitle = "ENTER USERNAME";
+
+    /// <summary>How many entries View Champions asks the board for and shows (<see cref="ChampionsTable.Rows"/>).</summary>
+    public const int ChampionsCount = 10;
+
+    // View Champions' lookup, started at highscore_in; polled, never awaited.
+    private Task<IReadOnlyList<ScoreEntry>>? _champions;
+    private bool _championsFaultObserved;
+
     /// <summary><c>server</c> (<c>director.js:6</c>): the start and end message box.</summary>
     public WebServices Server { get; }
+
+    /// <summary><c>keyboard</c> (<c>director.js:112</c>): the name entry's on-screen keyboard.</summary>
+    public MenuKeyboard Keyboard { get; }
+
+    /// <summary>
+    /// The board View Champions reads (<see cref="IScoreBoard.TopAsync"/>); <see cref="MainScene"/> sets it. Null shows
+    /// an empty box.
+    /// </summary>
+    public IScoreBoard? ScoreBoard { get; set; }
+
+    /// <summary>
+    /// View Champions' rows: the completed lookup's entries, or none while it runs, after a fault, or before the first
+    /// <c>highscore_in</c>.
+    /// </summary>
+    public IReadOnlyList<ScoreEntry> Champions =>
+        _champions is { IsCompletedSuccessfully: true } t ? t.Result : Array.Empty<ScoreEntry>();
+
+    /// <summary>
+    /// Called with the new name when O.K. saves one on the name entry (A6; in place of the JS's server login call).
+    /// <see cref="RunnyApp"/> writes it to the name file.
+    /// </summary>
+    public Action<string>? OnPlayerNameSaved { get; set; }
 
     /// <summary>
     /// <c>gamelogic</c> (<c>director.js:4</c>). <see cref="MainScene"/> attaches it; null leaves the director's
@@ -108,7 +148,8 @@ public sealed class Director
 
     /// <summary>
     /// The player's name (A6; it replaces the JS's <c>user.valid</c>): null or empty = no name set, so the left button
-    /// reads "Set Name"; otherwise "Change Name". The later name-entry ticket sets it.
+    /// reads "Set Name"; otherwise "Change Name". O.K. on the name entry sets it; <see cref="MainScene"/> sets the saved
+    /// one at start.
     /// </summary>
     public string? PlayerName { get; set; }
 
@@ -151,6 +192,12 @@ public sealed class Director
 
     /// <summary><c>buttons_info</c> (<c>director.js:2070</c>), "What is this?", inactive (Q14); null until <c>main_in</c>.</summary>
     public MenuButton? ButtonsInfo { get; private set; }
+
+    /// <summary><c>buttons_ok</c> (<c>director.js:2071</c>), "O.K." on the name entry; null until <c>main_in</c>.</summary>
+    public MenuButton? ButtonsOk { get; private set; }
+
+    /// <summary><c>buttons_cancel</c> (<c>director.js:2072</c>), "Cancel" on the name entry; null until <c>main_in</c>.</summary>
+    public MenuButton? ButtonsCancel { get; private set; }
 
     /// <summary><c>buttons_back</c> (<c>director.js:2073</c>); null until <c>main_in</c>.</summary>
     public MenuButton? ButtonsBack { get; private set; }
@@ -297,11 +344,19 @@ public sealed class Director
                 // :336-345
                 DrawFrameStatic(draw);
                 DrawMainMenu(draw, 1.0);
-                // :347-368. Not ported: buttons_new (A6: the right-hand slot is hidden), buttons_login (the name entry
-                // it leads to is a later ticket; login_in is dropped) and buttons_info (Q14: inactive, info states empty).
+                // :347-368. Not ported: buttons_new (A6: the right-hand slot is hidden) and buttons_info (Q14:
+                // inactive, info states empty). buttons_login opens the A6 name entry (login_in).
                 if (input.LeftReleased && input.MouseOverWindow)
                 {
                     var gui = input.MouseGui;
+                    // :352-355
+                    if (ButtonsLogin!.CheckCollision(gui.X, gui.Y))
+                    {
+                        ChangeStateMenu("login_in");
+                        _fx.TriggerSimpleScreenSpaceShockWave(ButtonsLogin!.X, ButtonsLogin.Y, MainWorld.ButtonWarpSize,
+                            MainWorld.ButtonWarpTime);
+                    }
+
                     if (ButtonsPlay!.CheckCollision(gui.X, gui.Y))
                     {
                         ChangeStateMenu("main_out");
@@ -373,6 +428,7 @@ public sealed class Director
                         // :1252-1256
                         Logo.DrawMoveToTopLeft(draw, 1.0);
                         Textbox.MoveToTableDisplay(draw, 1.0);
+                        ChampionsTable.Draw(draw, Textbox, Champions);
                         DrawHighscoreButtons(draw, 1.0);
                         TitleText!.Draw(draw, 1.0);
                         ChangeStateMenu("highscore");
@@ -385,6 +441,8 @@ public sealed class Director
                 DrawFrameStatic(draw);
                 Logo.DrawMoveToTopLeft(draw, 1.0);
                 Textbox.MoveToTableDisplay(draw, 1.0);
+                // The box's content (empty in the JS): the board's top ten (T15).
+                ChampionsTable.Draw(draw, Textbox, Champions);
                 DrawHighscoreButtons(draw, 1.0);
                 TitleText!.Draw(draw, 1.0);
                 // :1270-1275 (the wave before the state change, as in the JS)
@@ -410,6 +468,7 @@ public sealed class Director
                         DrawFrameStatic(draw);
                         Logo.DrawMoveToTopLeft(draw, 1.0);
                         Textbox.MoveToTableDisplay(draw, 1.0);
+                        ChampionsTable.Draw(draw, Textbox, Champions);
                         DrawHighscoreButtons(draw, 1.0);
                         TitleText!.Draw(draw, 1.0);
                         NuStage = 1;
@@ -452,10 +511,166 @@ public sealed class Director
                 }
 
                 break;
+            case "login_in":
+                // :390-393
+                DrawFrameStatic(draw);
+                switch (NuStage)
+                {
+                    case 0:
+                        // :395-410
+                        _fraction = StageTimer / MainWorld.NuS1Time;
+                        if (_fraction > 1.0)
+                        {
+                            _fraction = 1.0;
+                            NuStage = 1;
+                            StageTimer = 0.0;
+                        }
+
+                        _fraction = MenuFrame.FractionModifier(_fraction);
+                        DrawToggles(draw, 1.0 - _fraction);
+                        DrawMenubuttonsIntro(draw, 1.0 - _fraction);
+                        Logo.DrawMoveToTopLeft(draw, _fraction);
+                        Textbox.MoveToTextInput(draw, _fraction);
+                        break;
+                    case 1:
+                        // :411-424
+                        _fraction = StageTimer / MainWorld.NuS2Time;
+                        if (_fraction > 1.0)
+                        {
+                            _fraction = 1.0;
+                            NuStage = 2;
+                            StageTimer = 0.0;
+                        }
+
+                        _fraction = MenuFrame.FractionModifier(_fraction);
+                        Logo.DrawMoveToTopLeft(draw, 1.0);
+                        Textbox.MoveToTextInput(draw, 1.0);
+                        DrawTextentryButtons(draw, _fraction);
+                        TitleText!.Draw(draw, _fraction);
+                        Keyboard.DrawIntro(draw, _fraction);
+                        break;
+                    case 2:
+                        // :425-437 (the JS draws the frame a second time here; kept)
+                        DrawFrameStatic(draw);
+                        Logo.DrawMoveToTopLeft(draw, 1.0);
+                        Textbox.MoveToTextInput(draw, 1.0);
+                        Keyboard.DrawIntro(draw, 1.0);
+                        DrawTextentryButtons(draw, 1.0);
+                        TitleText!.Draw(draw, 1.0);
+                        ChangeStateMenu("login");
+                        break;
+                }
+
+                break;
+            case "login":
+                // :440-453, the username_entry sub-state (A6: the only one; there is no password step).
+                DrawFrameStatic(draw);
+                Logo.DrawMoveToTopLeft(draw, 1.0);
+                Textbox.MoveToTextInput(draw, 1.0);
+                Keyboard.DrawIntro(draw, 1.0);
+                TitleText!.Draw(draw, 1.0);
+                Textbox.DrawTextInput(draw);
+                DrawTextentryButtons(draw, 1.0);
+                // :455-487: the buttons, then the keyboard, on the same release.
+                if (input.LeftReleased && input.MouseOverWindow)
+                {
+                    var gui = input.MouseGui;
+                    switch (InputTextentryButtons(input))
+                    {
+                        case 1:
+                            // :461-464 Cancel
+                            ChangeStateMenu("login_out");
+                            break;
+                        case 2:
+                            // :465-472 O.K. A6: the name is kept and saved here, in place of the password step and
+                            // the server login.
+                            if (Textbox.Text.Length > 0)
+                            {
+                                PlayerName = Textbox.Text;
+                                OnPlayerNameSaved?.Invoke(PlayerName);
+                                Textbox.Text = "";
+                                ChangeStateMenu("login_out");
+                            }
+
+                            break;
+                    }
+
+                    // :476-486
+                    var key = Keyboard.CheckTouch(gui.X, gui.Y);
+                    if (key == "DEL")
+                    {
+                        if (Textbox.Text.Length > 0)
+                        {
+                            Textbox.Text = Textbox.Text[..^1];
+                        }
+                    }
+                    else if (key is not null)
+                    {
+                        Textbox.Text += key;
+                    }
+                }
+
+                break;
+            case "login_out":
+                // :750-753
+                DrawFrameStatic(draw);
+                switch (NuStage)
+                {
+                    case 2:
+                        // :757-769 (the JS draws the frame a second time here; kept)
+                        DrawFrameStatic(draw);
+                        Logo.DrawMoveToTopLeft(draw, 1.0);
+                        Textbox.MoveToTextInput(draw, 1.0);
+                        Keyboard.DrawIntro(draw, 1.0);
+                        DrawTextentryButtons(draw, 1.0);
+                        TitleText!.Draw(draw, 1.0);
+                        NuStage = 1;
+                        StageTimer = 0.0;
+                        break;
+                    case 1:
+                        // :770-783
+                        _fraction = 1.0 - (StageTimer / MainWorld.NuS2Time);
+                        if (_fraction < 0.0)
+                        {
+                            _fraction = 0.0;
+                            NuStage = 0;
+                            StageTimer = 0.0;
+                        }
+
+                        _fraction = MenuFrame.FractionModifier(_fraction);
+                        Logo.DrawMoveToTopLeft(draw, 1.0);
+                        Textbox.MoveToTextInput(draw, 1.0);
+                        DrawTextentryButtons(draw, _fraction);
+                        TitleText!.Draw(draw, _fraction);
+                        Keyboard.DrawIntro(draw, _fraction);
+                        break;
+                    case 0:
+                        // :784-798
+                        _fraction = 1.0 - (StageTimer / MainWorld.NuS1Time);
+                        if (_fraction < 0.0)
+                        {
+                            _fraction = 0.0;
+                            ChangeStateMenu("main");
+                            // As Q25 on highscore_out: the JS skips checkAndSetButtons here (:788), so the new name's
+                            // "Change Name" label would wait for the next main_in.
+                            CheckAndSetButtons();
+                        }
+
+                        _fraction = MenuFrame.FractionModifier(_fraction);
+                        DrawToggles(draw, 1.0 - _fraction);
+                        DrawMenubuttonsIntro(draw, 1.0 - _fraction);
+                        Logo.DrawMoveToTopLeft(draw, _fraction);
+                        Textbox.MoveToTextInput(draw, _fraction);
+                        break;
+                }
+
+                break;
             default:
-                // Not ported: bg_grayborder_out and game_out (empty in the JS), login_*, newuser_*, info_*.
+                // Not ported: bg_grayborder_out and game_out (empty in the JS), newuser_*, info_*.
                 break;
         }
+
+        ObserveChampionsFault();
 
         // :1338-1340
         if (State != "game")
@@ -582,6 +797,24 @@ public sealed class Director
                 NuStage = 0;
                 TitleText!.SetText("HIGHSCORE TABLE");
                 Textbox.Text = "";
+                // T15: View Champions' lookup, started as GameLogic.StartLookups does; polled, never awaited.
+                StartChampionsLookup();
+                break;
+            case "login_in":
+                // :1509-1514
+                StageTimer = 0.0;
+                NuStage = 0;
+                TitleText!.SetText(NameEntryTitle);
+                Textbox.Text = "";
+                break;
+            case "login":
+                // :1515-1518 (A6: username entry is the only sub-state)
+                StageTimer = 0.0;
+                break;
+            case "login_out":
+                // :1519-1522
+                StageTimer = 0.0;
+                NuStage = 2;
                 break;
             case "highscore":
                 // Q13: the JS's "highscores" (:1559-1561) never matched.
@@ -597,8 +830,8 @@ public sealed class Director
 
     /// <summary>
     /// <c>create_menu_buttons</c> (<c>director.js:2063-2083</c>), with the end screen's Re-Try and Quit
-    /// (<c>:2075-2076</c>). Not built: buttons_new (A6: the right-hand slot is hidden) and ok/cancel (text entry,
-    /// later). The title text's constructor draws from the global stream (<c>menu_titletext.js:46, 30</c>).
+    /// (<c>:2075-2076</c>). Not built: buttons_new (A6: the right-hand slot is hidden). The title text's constructor
+    /// draws from the global stream (<c>menu_titletext.js:46, 30</c>).
     /// </summary>
     private void CreateMenuButtons()
     {
@@ -611,6 +844,9 @@ public sealed class Director
         ButtonsHighscore = new MenuButton("snappy_38", 38, "View Champions", 197, 412, 256, 56, 5, edge, txt, true);
         // Q14: kept inactive.
         ButtonsInfo = new MenuButton("snappy_38", 38, "What is this?", 603, 412, 256, 56, 5, edge, txt, false);
+        // :2071-2072
+        ButtonsOk = new MenuButton("snappy_38", 38, "O.K.", 603, 530, 256, 56, 5, edge, txt, true);
+        ButtonsCancel = new MenuButton("snappy_38", 38, "Cancel", 197, 530, 256, 56, 5, edge, txt, true);
         ButtonsBack = new MenuButton("snappy_38", 38, "Back", 197, 530, 256, 56, 5, edge, txt, true);
         // :2075-2076
         ButtonsRetry = new MenuButton("snappy_38", 38, "Re-Try", 197, 458, 256, 56, 5, edge, txt, true);
@@ -637,6 +873,85 @@ public sealed class Director
         // :2100
         draw.DrawGuiString(FixedStepClock.Fps + " FPS", "minstrel_36", 36f, 400f, 432f, 0.5f, Justify.Centre,
             0f, (float)fraction, 0f, (float)fraction);
+    }
+
+    /// <summary>
+    /// <c>draw_textentrybuttons</c> (<c>director.js:2104-2124</c>): O.K. and Cancel, their underlines, the bar under the
+    /// title, and the FPS readout moving from y 432 down to 505 (Q21 kept; A8: "60 FPS").
+    /// </summary>
+    private void DrawTextentryButtons(StepDrawList draw, double fraction)
+    {
+        // :2105-2106
+        ButtonsOk!.DrawIntro(draw, fraction);
+        ButtonsCancel!.DrawIntro(draw, fraction);
+        // :2108-2119
+        var llen = fraction * 256.0;
+        var blen = fraction * 662.0;
+        Underline(draw, 197, 493, llen);
+        Underline(draw, 603, 493, llen);
+        Underline(draw, 400, 150, blen);
+        // :2122-2123
+        var y = 432.0 - (fraction * (432.0 - 505.0));
+        draw.DrawGuiString(FixedStepClock.Fps + " FPS", "minstrel_36", 36f, 400f, (float)y, 0.5f, Justify.Centre,
+            0f, (float)fraction, 0f, (float)fraction);
+    }
+
+    /// <summary>
+    /// <c>input_textentrybuttons</c> (<c>director.js:2143-2153</c>): on a left release over the window, 2 for O.K., 1
+    /// for Cancel (each with the button's shockwave), else 0.
+    /// </summary>
+    public int InputTextentryButtons(StepInputState input)
+    {
+        if (input.LeftReleased && input.MouseOverWindow)
+        {
+            var gui = input.MouseGui;
+            if (ButtonsOk!.CheckCollision(gui.X, gui.Y))
+            {
+                _fx.TriggerSimpleScreenSpaceShockWave(ButtonsOk.X, ButtonsOk.Y, MainWorld.ButtonWarpSize,
+                    MainWorld.ButtonWarpTime);
+                return 2;
+            }
+
+            if (ButtonsCancel!.CheckCollision(gui.X, gui.Y))
+            {
+                _fx.TriggerSimpleScreenSpaceShockWave(ButtonsCancel.X, ButtonsCancel.Y, MainWorld.ButtonWarpSize,
+                    MainWorld.ButtonWarpTime);
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+    // View Champions' TopAsync(10), started as GameLogic.StartLookups starts the end table's: no board is an instant
+    // empty reply, a board that throws at once is a faulted lookup.
+    private void StartChampionsLookup()
+    {
+        _championsFaultObserved = false;
+        if (ScoreBoard is null)
+        {
+            _champions = Task.FromResult<IReadOnlyList<ScoreEntry>>(Array.Empty<ScoreEntry>());
+            return;
+        }
+
+        try
+        {
+            _champions = ScoreBoard.TopAsync(ChampionsCount);
+        }
+        catch (Exception e)
+        {
+            _champions = Task.FromException<IReadOnlyList<ScoreEntry>>(e);
+        }
+    }
+
+    // A faulted lookup draws no rows; its exception is observed once so it is not reported as unobserved.
+    private void ObserveChampionsFault()
+    {
+        if (!_championsFaultObserved && _champions is { IsFaulted: true } t)
+        {
+            _championsFaultObserved = true;
+            _ = t.Exception;
+        }
     }
 
     /// <summary><c>draw_highscorebuttons</c> (<c>director.js:2126-2139</c>): Back, its underline and the bar under the title.</summary>
@@ -693,5 +1008,12 @@ public sealed class Director
         const float c = 0.9f;
         draw.DrawGui("whitepixel", (float)x, (float)y, (float)len, (float)MainWorld.BgWhitebarThickness, 0f,
             (float)MainWorld.BgButtondepth, c, c, c, c, 0f, 0f, 1f, 1f);
+    }
+
+    // graphics.sfx for the keyboard keys (menu_keyboard.js:40): forwards to the effects' screen-space shockwave.
+    private sealed class FxShockwaves(Effects fx) : IScreenShockwaves
+    {
+        public void TriggerSimpleScreenSpaceShockWave(double x, double y, double size, double seconds) =>
+            fx.TriggerSimpleScreenSpaceShockWave(x, y, size, seconds);
     }
 }

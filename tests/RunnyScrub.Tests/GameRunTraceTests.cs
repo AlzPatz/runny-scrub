@@ -326,8 +326,9 @@ public class GameRunTraceTests
         Assert.Equal(RunSeed, s.RunSeed);
         Assert.Equal("ref", s.InstallToken);
         Assert.True(JsonNode.DeepEquals(s.PlatformSnapshot, logic.Snapshot!.ToJson()));
-        // The table lookups after the submit: top 5 once, the personal best at Play and again after the submit.
-        Assert.Equal(new[] { GameLogic.TopCount }, run.Board.TopRequests);
+        // The top lookups: View Champions' top 10 at highscore_in (the script visits it at frame 485, before Play),
+        // then the end table's top 5 once after the submit; the personal best at Play and again after the submit.
+        Assert.Equal(new[] { Director.ChampionsCount, GameLogic.TopCount }, run.Board.TopRequests);
         Assert.Equal(new[] { "ref", "ref" }, run.Board.Lookups);
     }
 

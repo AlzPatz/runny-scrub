@@ -22,7 +22,8 @@ public static class RunnyGame
     /// (<c>Math.random</c>); the main screen's platform builder and menu title text draw from it.
     /// <paramref name="measure"/> measures text for the director's text box (it needs the loaded fonts).
     /// <paramref name="scoreBoard"/>, <paramref name="installToken"/> and <paramref name="recorder"/> go to the main
-    /// screen's game logic (see <see cref="MainScene"/>).
+    /// screen's game logic (see <see cref="MainScene"/>); <paramref name="playerName"/> and
+    /// <paramref name="savePlayerName"/> to its director's name entry (A6).
     /// </summary>
     public static IReadOnlyList<IScene> Create(
         Effects effects,
@@ -31,9 +32,12 @@ public static class RunnyGame
         SpriteBatch measure,
         IScoreBoard? scoreBoard = null,
         string installToken = "",
-        InputRecorder? recorder = null)
+        InputRecorder? recorder = null,
+        string? playerName = null,
+        Action<string>? savePlayerName = null)
     {
-        var main = new MainScene(effects, camera, random, measure, scoreBoard, installToken, recorder);
+        var main = new MainScene(effects, camera, random, measure, scoreBoard, installToken, recorder, playerName,
+            savePlayerName);
         var splash = new SplashScene(effects, camera, main);
         var clickToPlay = new ClickToPlayScene(splash);
         return new IScene[] { clickToPlay, splash, main };

@@ -298,6 +298,42 @@ public class GameLogicTests
         h.StepUntil(() => h.Logic.State == "game", 2000);
     }
 
+    private static StepInputState ReleaseAt(double x, double y) =>
+        NoInput with { LeftReleased = true, MousePosition = new Vector2((float)x, (float)y), MouseOverWindow = true };
+
+    [Fact]
+    public void A6_NameEnteredOnTheEntryScreen_IsOnTheNextSubmission()
+    {
+        var board = new FakeScoreBoard(FakeBoardMode.Completed);
+        var h = new Harness(board);
+        h.Director.InitialiseMenu();
+        h.StepUntil(() => h.Director.State == "main", 400);
+
+        // Set Name (197,340), then R, U, N, 1 on the keyboard (MenuKeyboard (70,219)-(730,482): 66 × 65.75 keys).
+        h.Step(ReleaseAt(197, 340));
+        Assert.Equal("login_in", h.Director.State);
+        h.StepUntil(() => h.Director.State == "login", 200);
+        h.Step(ReleaseAt(301, 318));
+        h.Step(ReleaseAt(499, 318));
+        h.Step(ReleaseAt(532, 449));
+        h.Step(ReleaseAt(169, 252));
+        Assert.Equal("RUN1", h.Director.Textbox.Text);
+        // O.K.
+        h.Step(ReleaseAt(603, 530));
+        Assert.Equal("RUN1", h.Director.PlayerName);
+        h.StepUntil(() => h.Director.State == "main", 200);
+
+        // Play
+        h.Step(ReleaseAt(401, 373));
+        Assert.Equal("main_out", h.Director.State);
+        RunToGame(h);
+        h.Character.IsDead = true;
+        h.Step();
+        h.Step();
+
+        Assert.Equal("RUN1", board.Submissions[0].Name);
+    }
+
     // From a game step to game_end_stats_update: the runner dies, then the end states run unattended.
     private static void DieAndRunToStatsUpdate(Harness h)
     {
@@ -331,7 +367,8 @@ public class GameLogicTests
         var s = Assert.Single(board.Submissions);
         Assert.Same(s, h.Logic.LastSubmission);
         Assert.Equal("tok", s.InstallToken);
-        Assert.Equal("", s.Name);
+        // A6: no name set → the default.
+        Assert.Equal("RUNNER", s.Name);
         Assert.Equal(h.Logic.RunSeed, s.RunSeed);
         Assert.Equal(h.Logic.GameSteps, s.Steps);
         Assert.Equal(h.Character.PositionX - h.Character.StartX, s.Distance);

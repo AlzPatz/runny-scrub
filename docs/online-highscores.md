@@ -43,6 +43,9 @@ accounts. Limits, stated plainly:
 - Anyone who reads the token can submit as that player. It is an identity, not a secret worth protecting harder.
 - Names are not unique; two players may both be "ALEX". The token, not the name, says whose personal best it is.
 
+The display name set with "Set Name"/"Change Name" is kept in the file `name` next to `token`; with no name set,
+submissions carry the default "RUNNER".
+
 ## Anti-cheat
 
 The client is open and runs on the player's machine, so the server can never fully trust a score. The aim is to make

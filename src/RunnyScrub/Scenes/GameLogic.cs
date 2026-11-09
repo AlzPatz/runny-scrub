@@ -718,7 +718,7 @@ public sealed class GameLogic
     /// <summary>
     /// The run's submission (S1, built on the game_end update). A4: d = the runner's x − its start x (the dead
     /// runner's x no longer moves), t = <see cref="ScoreFormula.SecondsFromSteps"/> of the game steps, p = the
-    /// platforms landed on. Name per A6: the director's player name, or empty.
+    /// platforms landed on. Name per A6: the director's player name, or <see cref="PlayerNameFile.DefaultName"/> (RUNNER).
     /// </summary>
     private ScoreSubmission BuildSubmission()
     {
@@ -729,7 +729,7 @@ public sealed class GameLogic
         {
             GameVersion = GameVersion,
             InstallToken = _installToken,
-            Name = _director.PlayerName ?? "",
+            Name = PlayerNameFile.OrDefault(_director.PlayerName),
             Distance = d,
             Seconds = t,
             Platforms = p,
