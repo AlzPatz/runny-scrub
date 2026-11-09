@@ -9,7 +9,7 @@ namespace RunnyScrub.Scenes;
 /// <c>director.js</c>: the camera focus and its world bounds, the menu background scroll (T9), and the menu states of
 /// <c>update</c> (<c>:162-1335</c>) with the entry actions of <c>changestate_menu</c> (<c>:1433-1567</c>) up to Play
 /// pressed and the <c>game_in</c> hand-off (T12): <c>start → bg_grayborder_in → bg_frame_in → main_in → main</c>,
-/// <c>main → main_out → bg_frame_out → game_in → game</c> (gamelogic is T13's stub), and the View Champions shell
+/// <c>main → main_out → bg_frame_out → game_in → game</c> (the <c>game</c> state runs <see cref="GameLogic"/>, T13), and the View Champions shell
 /// <c>highscore_in/highscore/highscore_out</c>. Not ported: login_*, newuser_* (no logins; Q12 goes with them), info_*
 /// (Q14, unreachable), bg_grayborder_out and game_out (empty in the JS). The <c>main</c> values it reads are
 /// <see cref="MainWorld"/>'s constants; <c>main.nu_stage</c> is <see cref="NuStage"/> here (only the director reads it).
@@ -57,7 +57,18 @@ public sealed class Director
         ToggleHalfSparkly = MenuToggle.HalfSparkly();
         ToggleBellsNWhistles = MenuToggle.BellsNWhistles();
         // director.js:112: the on-screen keyboard is for name entry, a later ticket.
+        // director.js:6: the server message box (minstrel_36 at size 32, as written).
+        Server = new WebServices(measure, random, "minstrel_36", 32, new Col4(0.7, 0.6, 0.1, 0.8));
     }
+
+    /// <summary><c>server</c> (<c>director.js:6</c>): the start and end message box.</summary>
+    public WebServices Server { get; }
+
+    /// <summary>
+    /// <c>gamelogic</c> (<c>director.js:4</c>). <see cref="MainScene"/> attaches it; null leaves the director's
+    /// <c>game</c> state empty (the menu tests run without one).
+    /// </summary>
+    public GameLogic? GameLogic { get; set; }
 
     /// <summary><c>cameraFocus.x</c> (<c>director.js:9</c>, vec2(0,0)).</summary>
     public double CameraFocusX { get; set; }
@@ -196,7 +207,8 @@ public sealed class Director
                 OnGameStart?.Invoke();
                 break;
             case "game":
-                // :177 this.gamelogic.update(): T13.
+                // :177
+                GameLogic?.Update(input, draw);
                 break;
             case "bg_grayborder_in":
                 // :182-208
@@ -495,7 +507,8 @@ public sealed class Director
                 StageTimer = 0.0;
                 break;
             case "game":
-                // :1541 this.gamelogic.initialise(): T13.
+                // :1541
+                GameLogic?.Initialise();
                 // :1542
                 StageTimer = 0.0;
                 break;

@@ -1,5 +1,6 @@
 using RunnyScrub.Engine;
 using RunnyScrub.Graphics;
+using RunnyScrub.Score;
 
 namespace RunnyScrub.Scenes;
 
@@ -20,10 +21,19 @@ public static class RunnyGame
     /// <see cref="SplashScene"/>, <see cref="MainScene"/>. <paramref name="random"/> is the global stream
     /// (<c>Math.random</c>); the main screen's platform builder and menu title text draw from it.
     /// <paramref name="measure"/> measures text for the director's text box (it needs the loaded fonts).
+    /// <paramref name="scoreBoard"/>, <paramref name="installToken"/> and <paramref name="recorder"/> go to the main
+    /// screen's game logic (see <see cref="MainScene"/>).
     /// </summary>
-    public static IReadOnlyList<IScene> Create(Effects effects, GameCamera camera, IRandomSource random, SpriteBatch measure)
+    public static IReadOnlyList<IScene> Create(
+        Effects effects,
+        GameCamera camera,
+        IRandomSource random,
+        SpriteBatch measure,
+        IScoreBoard? scoreBoard = null,
+        string installToken = "",
+        InputRecorder? recorder = null)
     {
-        var main = new MainScene(effects, camera, random, measure);
+        var main = new MainScene(effects, camera, random, measure, scoreBoard, installToken, recorder);
         var splash = new SplashScene(effects, camera, main);
         var clickToPlay = new ClickToPlayScene(splash);
         return new IScene[] { clickToPlay, splash, main };

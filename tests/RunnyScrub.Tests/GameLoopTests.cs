@@ -328,6 +328,40 @@ public class GameLoopTests
     }
 
     [Fact]
+    public void OnInput_GetsEachStepsConsumedInput_BeforeTheSceneUpdate()
+    {
+        var log = new List<string>();
+        var scenes = new SceneManager([new LogScene(log)]);
+        scenes.Start();
+        // A scripted press on step 2 and release on step 3: held on step 2 only.
+        var input = new StepInput([], [
+            new InputScriptEvent(2, InputScriptKind.Press, Vector2.Zero),
+            new InputScriptEvent(3, InputScriptKind.Release, Vector2.Zero),
+        ]);
+        var loop = new GameLoop(scenes, new SoundManager(new FakeSoundBackend()), new GameCamera(), input);
+        var seen = new List<StepInputState>();
+        loop.OnInput = s =>
+        {
+            seen.Add(s);
+            log.Add("Input");
+        };
+
+        Assert.Equal(1, loop.Frame(OneStep, LeftRelease));
+        Assert.Equal(2, loop.Frame(2f / 60f, NoInput));
+
+        Assert.Equal(new[] { "Input", "Update", "Input", "Update", "Input", "Update" }, log);
+        // The same states Consume gave the steps: the frame's release on step 1 only, the scripted hold on step 2.
+        Assert.Equal(new[] { true, false, true }, seen.Select(s => s.LeftReleased));
+        Assert.Equal(new[] { false, true, false }, seen.Select(s => s.LeftHeld));
+        Assert.Equal(new[] { false, true, false }, seen.Select(s => s.LeftPressed));
+
+        // A null hook is a no-op.
+        loop.OnInput = null;
+        Assert.Equal(1, loop.Frame(OneStep, NoInput));
+        Assert.Equal(4, loop.Tick);
+    }
+
+    [Fact]
     public void Camera_KeepsLastStepsPositionAndZoom()
     {
         var camera = new GameCamera();

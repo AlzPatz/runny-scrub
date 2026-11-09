@@ -1,5 +1,6 @@
 using RunnyScrub.Engine;
 using RunnyScrub.Graphics;
+using RunnyScrub.Score;
 
 namespace RunnyScrub.Scenes;
 
@@ -8,7 +9,8 @@ namespace RunnyScrub.Scenes;
 /// all of it: <c>initialise</c> (<c>:153-159</c>) and the update order of <c>:161-188</c> with the world:
 /// <see cref="ScenaryBuilder"/>, <see cref="AdditionalScenary"/>, <see cref="PlatformBuilder"/>,
 /// <see cref="WorldEnvironment"/> and the <see cref="Director"/>'s camera, menu scroll and menu states (T12: the menus
-/// up to Play pressed and the game_in hand-off). The character is a named empty stub in its place in that order.
+/// up to Play pressed and the game_in hand-off), the <see cref="Character"/> (T13) and, through the director's
+/// <c>game</c> state, the <see cref="GameLogic"/> (T13).
 /// </summary>
 public sealed class MainScene : IScene
 {
@@ -24,18 +26,36 @@ public sealed class MainScene : IScene
     /// The global stream (<c>Math.random</c>); the platform builder draws from it until T13 swaps its stream at
     /// game_init (A3). The director's title text draws from it too (<c>menu_titletext.js:30, 46</c>).
     /// </param>
-    /// <param name="measure">Measures text for the director's text box (<c>menu_textbox.js</c>).</param>
-    public MainScene(Effects fx, GameCamera camera, IRandomSource random, SpriteBatch measure)
+    /// <param name="measure">Measures text for the director's text box (<c>menu_textbox.js</c>) and message box.</param>
+    /// <param name="scoreBoard">
+    /// The score board the start box asks for the personal best (A7); null gives an instant empty reply.
+    /// </param>
+    /// <param name="installToken">This install's token (the personal-best key).</param>
+    /// <param name="recorder">The input recorder the game logic starts and stops; null makes a private one.</param>
+    public MainScene(
+        Effects fx,
+        GameCamera camera,
+        IRandomSource random,
+        SpriteBatch measure,
+        IScoreBoard? scoreBoard = null,
+        string installToken = "",
+        InputRecorder? recorder = null)
     {
         _fx = fx;
         _camera = camera;
-        // mainscreen.js:63-68 (the character of :67 is a later ticket's)
+        // mainscreen.js:63-68, in the JS order
         World = new MainWorld();
         Director = new Director(fx, random, measure);
         Platforms = new PlatformBuilder(World, Director) { Rng = random };
         Scenary = new ScenaryBuilder(Director);
         Additional = new AdditionalScenary(Scenary, Director) { Rng = random };
+        Character = new Character(World, Platforms);
         Environment = new WorldEnvironment(Director, Platforms, _fx) { Rng = random };
+        // director.js:4 (built inside the director in the JS; it needs the platform builder and character here)
+        Recorder = recorder ?? new InputRecorder();
+        GameLogic = new GameLogic(World, Director, Platforms, Character, Director.Server, random, scoreBoard,
+            installToken, Recorder);
+        Director.GameLogic = GameLogic;
         // effectscontroller.js:40: Game_Start sets environment.dropletsGenerateWarp = true; the director triggers
         // Game_Start at game_in (director.js:174) and calls this hook after it.
         Director.OnGameStart = () => Environment.DropletsGenerateWarp = true;
@@ -58,8 +78,17 @@ public sealed class MainScene : IScene
     /// <summary><c>this.additionalScenary</c> (<c>mainscreen.js:66</c>).</summary>
     public AdditionalScenary Additional { get; }
 
+    /// <summary><c>this.character</c> (<c>mainscreen.js:67</c>).</summary>
+    public Character Character { get; }
+
     /// <summary><c>this.environment</c> (<c>mainscreen.js:68</c>).</summary>
     public WorldEnvironment Environment { get; }
+
+    /// <summary><c>director.gamelogic</c> (<c>director.js:4</c>).</summary>
+    public GameLogic GameLogic { get; }
+
+    /// <summary>The run's input recorder (started and stopped by <see cref="GameLogic"/>).</summary>
+    public InputRecorder Recorder { get; }
 
     /// <summary><c>initialise</c> (<c>mainscreen.js:153-159</c>).</summary>
     public void Enter()
@@ -91,7 +120,7 @@ public sealed class MainScene : IScene
             case "run":
                 // :172-173
                 Director.Update(Platforms, ctx.Input, ctx.Draw);
-                UpdateCharacter();
+                UpdateCharacter(ctx);
                 break;
         }
 
@@ -109,7 +138,7 @@ public sealed class MainScene : IScene
         // :184 (Q15: draws nothing)
         Additional.Draw(ctx.Draw);
         Platforms.Draw(ctx.Draw);
-        DrawCharacter();
+        DrawCharacter(ctx);
         // :187 (the 180 raindrop draws happen here)
         Environment.Draw(ctx.Draw);
     }
@@ -118,9 +147,9 @@ public sealed class MainScene : IScene
 
     public void Exit() { }
 
-    /// <summary><c>this.character.update()</c> (<c>mainscreen.js:173</c>): T13.</summary>
-    private void UpdateCharacter() { }
+    /// <summary><c>this.character.update()</c> (<c>mainscreen.js:173</c>), with the step's left button held.</summary>
+    private void UpdateCharacter(StepContext ctx) => Character.Update(ctx.Input.LeftHeld);
 
-    /// <summary><c>this.character.draw()</c> (<c>mainscreen.js:186</c>): T13.</summary>
-    private void DrawCharacter() { }
+    /// <summary><c>this.character.draw()</c> (<c>mainscreen.js:186</c>).</summary>
+    private void DrawCharacter(StepContext ctx) => Character.Draw(ctx.Draw);
 }

@@ -138,4 +138,10 @@ public sealed class MainWorld
     /// (<c>:156</c>); NaN stands in for undefined.
     /// </summary>
     public double CharacterSpeedTarget { get; set; } = double.NaN;
+
+    /// <summary>
+    /// <c>justmissedplatform</c> (<c>:75</c>, "TO DO:: what is this for?"): set by the character on the wall hit
+    /// (<c>character.js:301</c>); nothing reads it.
+    /// </summary>
+    public bool JustMissedPlatform { get; set; }
 }

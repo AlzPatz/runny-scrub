@@ -36,6 +36,13 @@ public sealed class GameLoop(
     /// </summary>
     public Action? Effects { get; set; }
 
+    /// <summary>
+    /// The input recorder seam (survey §7, <c>docs/online-highscores.md</c>): called with each step's
+    /// <see cref="StepInputState"/> right after it is consumed, before the scene's Update. Null is a no-op; the app
+    /// plugs <see cref="Score.InputRecorder.Record"/> in here.
+    /// </summary>
+    public Action<StepInputState>? OnInput { get; set; }
+
     /// <summary>Feeds one engine frame and runs the whole steps it makes. Returns the number of steps run.</summary>
     public int Frame(float dtSeconds, FrameInput frameInput)
     {
@@ -51,6 +58,7 @@ public sealed class GameLoop(
 
             // The step is numbered by the tick it completes.
             var state = input.Consume(Tick + 1);
+            OnInput?.Invoke(state);
             Requests.Clear();
             scenes.Current.Update(new StepContext(state, Requests, scenes));
             // A change asked for in this Update applies now (Exit, then the new scene's Enter), before the effects

@@ -3,6 +3,7 @@ using RunnyScrub.Audio;
 using RunnyScrub.Engine;
 using RunnyScrub.Graphics;
 using RunnyScrub.Scenes;
+using RunnyScrub.Score;
 using RunnyScrub.Tools;
 
 namespace RunnyScrub;
@@ -124,10 +125,29 @@ public sealed class RunnyApp : IApplication
 
         // Seeded before any scene exists, so RUNNY_SEED=12345 matches the reference stream from the first step.
         _random = new Mulberry32(SeedSettings.FromEnvironment().Seed ?? SeedSettings.RandomSeed());
-        _scenes = new SceneManager(CreateScenes(_sprites, _effects, _gameCamera, _random, _debug.Enabled));
+        // The local score board and this install's token (the start box asks the board for the personal best). If
+        // the data folder can't be used, one stderr line and the game runs without a board (an instant empty reply).
+        IScoreBoard? board = null;
+        var token = "";
+        try
+        {
+            var folder = LocalFileScoreBoard.DefaultFolder();
+            token = InstallToken.LoadOrCreate(folder);
+            board = new LocalFileScoreBoard(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Score board unavailable, playing without it: {e.Message}");
+        }
+
+        var recorder = new InputRecorder();
+        _scenes = new SceneManager(CreateScenes(_sprites, _effects, _gameCamera, _random, _debug.Enabled, board, token,
+            recorder));
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
         // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list.
         _loop = new GameLoop(_scenes, _sound, _gameCamera, input, _capture.OnTick, () => _capture.AwaitingRender);
+        // The input recorder sits right after each step's input is consumed (survey §7).
+        _loop.OnInput = recorder.Record;
         // graphics.update (sfx.update) after game.update every step (core.js:378-386).
         _loop.Effects = _effects.Update;
         ApplyDebugEffects(_effects, _debug.Enabled);
@@ -152,12 +172,20 @@ public sealed class RunnyApp : IApplication
     /// (<see cref="ClickToPlayScene"/>, <see cref="SplashScene"/>, <see cref="MainScene"/>), so Click To Play is current
     /// at start. With <paramref name="includeDebugScenes"/> (<c>RUNNY_DEBUG=1</c>): the <see cref="SmokeScene"/> first
     /// (current at start), then the game's screens, so Tab cycles into the game. <paramref name="random"/> is the
-    /// global stream the game's screens draw from.
+    /// global stream the game's screens draw from. <paramref name="scoreBoard"/>, <paramref name="installToken"/> and
+    /// <paramref name="recorder"/> go to the game logic (<see cref="RunnyGame.Create"/>).
     /// </summary>
     public static IReadOnlyList<IScene> CreateScenes(
-        SpriteBatch sprites, Effects effects, GameCamera camera, IRandomSource random, bool includeDebugScenes)
+        SpriteBatch sprites,
+        Effects effects,
+        GameCamera camera,
+        IRandomSource random,
+        bool includeDebugScenes,
+        IScoreBoard? scoreBoard = null,
+        string installToken = "",
+        InputRecorder? recorder = null)
     {
-        var game = RunnyGame.Create(effects, camera, random, sprites);
+        var game = RunnyGame.Create(effects, camera, random, sprites, scoreBoard, installToken, recorder);
         if (includeDebugScenes)
         {
             return new IScene[] { new SmokeScene(sprites) }.Concat(game).ToArray();
