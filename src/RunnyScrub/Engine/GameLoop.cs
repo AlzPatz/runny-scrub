@@ -6,9 +6,11 @@ namespace RunnyScrub.Engine;
 
 /// <summary>
 /// The fixed 60 Hz step loop, without yak2d. Per step, in the original order (<c>core.js:378-386</c>: <c>game.update</c>
-/// then <c>graphics.update</c>): the step's input, a fresh draw list, the scene's Update, then the <see cref="Effects"/>
-/// hook, then the render camera as the step left it, the sound fades, any scene change the step asked for (the new
-/// scene's first Update is the next step), then the tick. The camera is never reset between steps.
+/// then <c>graphics.update</c>): the step's input, a fresh draw list, the scene's Update, then any scene change the
+/// Update asked for (the old scene's Exit and the new scene's Enter, i.e. the JS screen's <c>initialise</c> inside
+/// <c>game.update</c>; the new scene's first Update is the next step), then the <see cref="Effects"/> hook, then the
+/// render camera as the step left it (including the new scene's Enter), the sound fades, then the tick. The camera is
+/// never reset between steps.
 /// <paramref name="holdSteps"/> (frame capture) is asked before every step; while it returns true no further step
 /// runs, and the clock's remaining steps for that frame are dropped. Null (the default) never holds.
 /// </summary>
@@ -29,8 +31,8 @@ public sealed class GameLoop(
     public int Tick { get; private set; }
 
     /// <summary>
-    /// Runs once per step right after the scene's Update, as <c>graphics.update</c> follows <c>game.update</c>
-    /// (<c>core.js:378-386</c>). Null is a no-op; the effects update plugs in here later.
+    /// Runs once per step after the scene's Update and any scene change it asked for, as <c>graphics.update</c>
+    /// follows <c>game.update</c> (<c>core.js:378-386</c>). Null is a no-op; the app plugs the effects update in here.
     /// </summary>
     public Action? Effects { get; set; }
 
@@ -51,13 +53,17 @@ public sealed class GameLoop(
             var state = input.Consume(Tick + 1);
             Requests.Clear();
             scenes.Current.Update(new StepContext(state, Requests, scenes));
+            // A change asked for in this Update applies now (Exit, then the new scene's Enter), before the effects
+            // update and the camera snapshot: in the JS the new screen's initialise runs inside game.update
+            // (game.js:64-65, splashscreen.js:23-25), before graphics.update (core.js:378-386). The new scene's first
+            // Update is the next step.
+            scenes.ApplyPendingChange();
             Effects?.Invoke();
             // The render camera as the step left it; applied when this list is drawn. It is not reset afterwards,
             // so the next step starts from the same position and zoom.
             Requests.CameraPosition = camera.Position;
             Requests.CameraZoom = camera.Zoom;
             sound.Update(FixedStepClock.StepSeconds);
-            scenes.ApplyPendingChange();
             Tick++;
             onTick?.Invoke(Tick);
         }

@@ -12,8 +12,9 @@ namespace RunnyScrub;
 /// T17), black clear, a fixed 60 Hz logic step in the original update order (<see cref="GameLoop"/>), the last step's
 /// draw list redrawn every frame. World sprites and GUI sprites go to two draw stages; both are drawn into one
 /// 800×600 offscreen target (world first, a depth clear, then GUI over it), which frame capture reads and which is
-/// copied straight to the window. Without <c>RUNNY_DEBUG=1</c> the app runs the <see cref="EmptyScene"/>; with
-/// it, the <see cref="SmokeScene"/> and Tab cycling (<see cref="DebugSettings"/>). If the audio device can't start,
+/// copied straight to the window. The app starts on Click To Play (<see cref="RunnyGame"/>: Click To Play → splash →
+/// main); with <c>RUNNY_DEBUG=1</c> the <see cref="SmokeScene"/> comes first and Tab cycles the scenes
+/// (<see cref="DebugSettings"/>). If the audio device can't start,
 /// the game runs silent (<see cref="SoundStartup"/>). The global random stream is a <see cref="Mulberry32"/> seeded
 /// from RUNNY_SEED, else from the OS (<see cref="SeedSettings"/>), before any scene exists. The screen-effect state
 /// (<see cref="Effects"/>) is updated once per step in the loop's effects hook, after the scene's Update.
@@ -95,7 +96,7 @@ public sealed class RunnyApp : IApplication
 
         // Seeded before any scene exists, so RUNNY_SEED=12345 matches the reference stream from the first step.
         _random = new Mulberry32(SeedSettings.FromEnvironment().Seed ?? SeedSettings.RandomSeed());
-        _scenes = new SceneManager(CreateScenes(_sprites, _debug.Enabled));
+        _scenes = new SceneManager(CreateScenes(_sprites, _effects, _gameCamera, _debug.Enabled));
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
         // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list.
         _loop = new GameLoop(_scenes, _sound, _gameCamera, input, _capture.OnTick, () => _capture.AwaitingRender);
@@ -104,18 +105,21 @@ public sealed class RunnyApp : IApplication
     }
 
     /// <summary>
-    /// The scenes in Tab order. Without debug: only the <see cref="EmptyScene"/> (the game scenes come in later
-    /// tickets). With <paramref name="includeDebugScenes"/> (<c>RUNNY_DEBUG=1</c>): the <see cref="SmokeScene"/>, so it
-    /// is the current scene at start.
+    /// The scenes in Tab order. Without debug: the game's screens from <see cref="RunnyGame.Create"/>
+    /// (<see cref="ClickToPlayScene"/>, <see cref="SplashScene"/>, <see cref="MainScene"/>), so Click To Play is current
+    /// at start. With <paramref name="includeDebugScenes"/> (<c>RUNNY_DEBUG=1</c>): the <see cref="SmokeScene"/> first
+    /// (current at start), then the game's screens, so Tab cycles into the game.
     /// </summary>
-    public static IReadOnlyList<IScene> CreateScenes(SpriteBatch sprites, bool includeDebugScenes)
+    public static IReadOnlyList<IScene> CreateScenes(
+        SpriteBatch sprites, Effects effects, GameCamera camera, bool includeDebugScenes)
     {
+        var game = RunnyGame.Create(effects, camera);
         if (includeDebugScenes)
         {
-            return new IScene[] { new SmokeScene(sprites) };
+            return new IScene[] { new SmokeScene(sprites) }.Concat(game).ToArray();
         }
 
-        return new IScene[] { new EmptyScene() };
+        return game;
     }
 
     /// <summary>

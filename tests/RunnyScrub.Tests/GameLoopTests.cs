@@ -193,6 +193,24 @@ public class GameLoopTests
     }
 
     [Fact]
+    public void ChangeTo_AppliesBeforeEffectsHook()
+    {
+        // trace.jsonl f=3 / f=184: the new screen's initialise has run before that frame's sfx.update.
+        var log = new List<string>();
+        var a = new StepScene("A", log);
+        var b = new StepScene("B", log);
+        a.ChangeOnStep = b;
+        a.ChangeStep = 1;
+        var (loop, _, _) = Build(a, b);
+        loop.Effects = () => log.Add("Effects");
+        log.Clear();
+
+        Assert.Equal(1, loop.Frame(OneStep, NoInput));
+
+        Assert.Equal(new[] { "Update:A", "Exit:A", "Enter:B", "Effects" }, log);
+    }
+
+    [Fact]
     public void ChangeInFirstOfTwoSteps_SecondStepRunsNewScene()
     {
         var log = new List<string>();

@@ -1,4 +1,5 @@
 using RunnyScrub.Audio;
+using RunnyScrub.Engine;
 using RunnyScrub.Graphics;
 using RunnyScrub.Scenes;
 
@@ -75,24 +76,31 @@ public class SceneManagerTests
     }
 
     [Fact]
-    public void AppScenes_WithoutDebug_OnlyEmpty()
+    public void AppScenes_WithoutDebug_GameScreens_ClickToPlayCurrentAtStart()
     {
         var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
-        var list = RunnyApp.CreateScenes(sprites, includeDebugScenes: false);
+        var list = RunnyApp.CreateScenes(sprites, new Effects(), new GameCamera(), includeDebugScenes: false);
 
-        Assert.Equal(new[] { "Empty" }, list.Select(s => s.Name));
+        Assert.Equal(new[] { "ClickToPlay", "Splash", "Main" }, list.Select(s => s.Name));
         Assert.DoesNotContain(list, s => s is SmokeScene);
-        Assert.IsType<EmptyScene>(list[0]);
+        var clickToPlay = Assert.IsType<ClickToPlayScene>(list[0]);
+        Assert.IsType<SplashScene>(list[1]);
+        Assert.IsType<MainScene>(list[2]);
+
+        var scenes = new SceneManager(list);
+        scenes.Start();
+        Assert.Same(clickToPlay, scenes.Current);
     }
 
     [Fact]
     public void AppScenes_WithDebug_SmokeIsFirstAndCurrentAtStart()
     {
         var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
-        var list = RunnyApp.CreateScenes(sprites, includeDebugScenes: true);
+        var list = RunnyApp.CreateScenes(sprites, new Effects(), new GameCamera(), includeDebugScenes: true);
 
         var smoke = Assert.IsType<SmokeScene>(list[0]);
         Assert.Equal("Smoke", smoke.Name);
+        Assert.Equal(new[] { "Smoke", "ClickToPlay", "Splash", "Main" }, list.Select(s => s.Name));
 
         var scenes = new SceneManager(list);
         scenes.Start();
