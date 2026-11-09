@@ -26,6 +26,9 @@ namespace RunnyScrub.Scenes;
 /// intro timer's fixed 0.016666667 per step, <c>:252</c>, exact under the fixed step). Kept as written (Q-candidate):
 /// <c>drawDeadMessage</c> (<c>:601</c>) feeds <c>dead_msg_actual_percentage</c> (1.0) into the flash's sine rather
 /// than the fraction, so the "flash" is the constant 1 + 0.1·sin(4) ≈ 0.924 between the fade in and the fade out.
+/// Rendering: in <c>game_end_submitting_score</c> the message square (<c>drawMsgIntro</c>, <c>:367</c>) only updates
+/// its state and records no quad, because in the original the deadmsg quad at the same depth 0.6 (<c>:608</c>) is
+/// drawn first and the depth test hides the square (the port's sprite batch has no depth-buffer occlusion).
 /// Not ported: <c>ticksession</c> every 15 s (<c>:302-324</c>, no server).
 /// A3: <c>runSeed</c> is drawn from the global stream first thing in the game_init case, and the platform builder
 /// draws from its own <see cref="Mulberry32"/>(runSeed) from then on. A7: the original box texts ("Score Uploaded..."
@@ -428,7 +431,14 @@ public sealed class GameLogic
                 }
 
                 _deadWaitPercentage = _deadWait / MainWorld.EndGameMinWaitScoreSubmit;
-                _server.DrawMsgIntro(draw, _deadWaitPercentage, MainWorld.EndGameMinWaitScoreSubmit);
+                // gamelogic.js:367 calls drawMsgIntro (webservices.js:51-64) at web_msg_depth 0.6 (mainscreen.js:127),
+                // the same depth as the full-screen deadmsg quad (gamelogic.js:608). The GUI sort (graphics.js:2450-2455:
+                // texture name, then a stable depth sort) puts "deadmsg" before "whitepixel" at equal depth, and the GUI
+                // pass draws with DEPTH_TEST on (graphics.js:361, :1601) and the default LESS (no depthFunc;
+                // fx/spriteGUI.frag has no discard), so the deadmsg quad writes depth 0.6 under the whole square and the
+                // square never shows in this state. Only its state is kept (intro_angularv, intro_angle →
+                // setUpSpinToAxisAllign, :393); no quad is recorded.
+                _server.UpdateMsgIntro(_deadWaitPercentage, MainWorld.EndGameMinWaitScoreSubmit);
                 DrawDeadMessage(draw, _deadWaitPercentage);
 
                 _deadWaitPercentage *= 4.0;

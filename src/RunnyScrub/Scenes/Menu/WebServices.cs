@@ -90,14 +90,23 @@ public sealed class WebServices
     /// </summary>
     public void DrawMsgIntro(StepDrawList draw, double fraction, double totaltime)
     {
-        IntroAngularv = IntroTotalanglurrot / totaltime;
-        _introDimension = IntroMinDimension + (fraction * (IntroMaxDimension - IntroMinDimension));
-        IntroAngle = fraction * IntroTotalanglurrot;
+        UpdateMsgIntro(fraction, totaltime);
         var r = fraction * BaseCol.R;
         var g = fraction * BaseCol.G;
         var b = fraction * BaseCol.B;
         var a = fraction * BaseCol.A;
         Quad(draw, _introDimension, _introDimension, IntroAngle, r, g, b, a);
+    }
+
+    /// <summary>
+    /// <c>drawMsgIntro</c>'s state (<c>webservices.js:53-55</c>) without its quad; used where the original's quad never
+    /// passes the depth test (<see cref="GameLogic"/> <c>game_end_submitting_score</c>).
+    /// </summary>
+    public void UpdateMsgIntro(double fraction, double totaltime)
+    {
+        IntroAngularv = IntroTotalanglurrot / totaltime;
+        _introDimension = IntroMinDimension + (fraction * (IntroMaxDimension - IntroMinDimension));
+        IntroAngle = fraction * IntroTotalanglurrot;
     }
 
     /// <summary><c>drawMsgWait</c> (<c>webservices.js:66-72</c>): the 50 px square keeps spinning.</summary>

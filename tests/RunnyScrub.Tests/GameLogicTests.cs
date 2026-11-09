@@ -431,6 +431,77 @@ public class GameLogicTests
         Assert.Contains(h.Draw.Requests.OfType<TextRequest>(), t => t.Text == "SCORE " + s.Score);
     }
 
+    // The message square: webservices.js:60-63 requestDrawGUI("whitepixel", 400, 300, d, d, angle, web_msg_depth 0.6, ...).
+    private static bool IsMsgIntroSquare(SpriteRequest r) =>
+        r.Gui && r.Tex == "whitepixel" && r.X == 400f && r.Y == 300f && r.Depth == 0.6f && r.W == r.H
+        && r.W >= 5f && r.W < 50f;
+
+    [Fact]
+    public void GameEndSubmittingScore_RecordsNoMsgIntroSquare_TheOriginalsIsHiddenByTheDeadmsgDepth()
+    {
+        // gamelogic.js:367 still calls drawMsgIntro in this state, but at web_msg_depth 0.6 (mainscreen.js:127), the
+        // depth of the full-screen deadmsg quad (gamelogic.js:608). The GUI sort (graphics.js:2450-2455) draws "deadmsg"
+        // first at equal depth and the depth test (LESS) hides the square. The port records only the deadmsg quad; the
+        // other whitepixel GUI quads here are DrawBgGrayBordersFrac's bars at 0.89.
+        var h = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
+        h.PlayFromMenu();
+        RunToGame(h);
+        h.Character.IsDead = true;
+        h.StepUntil(() => h.Logic.State == "game_end_submitting_score", 10);
+
+        var submittingUpdates = 0;
+        while (h.Logic.State == "game_end_submitting_score")
+        {
+            h.Step();
+            submittingUpdates++;
+            Assert.True(submittingUpdates <= 120, "still submitting after 120 updates");
+            var sprites = h.Draw.Requests.OfType<SpriteRequest>().ToList();
+            Assert.Single(sprites, r => r.Tex == "deadmsg");
+            Assert.DoesNotContain(sprites, r => r.Gui && r.Tex == "whitepixel" && r.Depth == 0.6f);
+        }
+
+        Assert.Equal(120, submittingUpdates);
+        Assert.Equal("game_end_response_received_bring_in_frame_and_spin", h.Logic.State);
+        // The state update still ran (webservices.js:53): 720° / 2.0 s, not the box-out's 720 / (0.333333 · 1.4).
+        Assert.Equal(360.0, h.Director.Server.IntroAngularv);
+
+        // drawSpinToAxisAllign (gamelogic.js:400): the 50 px box of shot 47 is back.
+        h.Step();
+        Assert.Contains(h.Draw.Requests.OfType<SpriteRequest>(),
+            r => r.Gui && r.Tex == "whitepixel" && r.X == 400f && r.Y == 300f && r.Depth == 0.6f && r.W == 50f);
+    }
+
+    [Fact]
+    public void MsgIntroSquare_StillDrawsWhereTheOriginalShowsIt()
+    {
+        // (a) waitingforserver_gamestart (gamelogic.js:63): the growing, turning intro square (shot 25).
+        var start = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
+        start.Play();
+        start.Step();
+        start.Step();
+        Assert.Equal("waitingforserver_gamestart", start.Logic.State);
+        Assert.Contains(start.Draw.Requests.OfType<SpriteRequest>(), r => IsMsgIntroSquare(r) && r.RotDeg > 0f);
+
+        // (b) game_end_remove_submitted_msg (gamelogic.js:442): the shrinking square after "Score Uploaded..." (shot 48).
+        var h = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
+        h.PlayFromMenu();
+        RunToGame(h);
+        h.Character.IsDead = true;
+        h.StepUntil(() => h.Logic.State == "game_end_remove_submitted_msg", 1000);
+        var squares = 0;
+        for (var i = 0; i < 200 && h.Logic.State == "game_end_remove_submitted_msg"; i++)
+        {
+            h.Step();
+            if (h.Logic.State == "game_end_remove_submitted_msg"
+                && h.Draw.Requests.OfType<SpriteRequest>().Any(IsMsgIntroSquare))
+            {
+                squares++;
+            }
+        }
+
+        Assert.True(squares > 0, "no message square drawn in game_end_remove_submitted_msg");
+    }
+
     [Fact]
     public void ReTry_FromStatsUpdate_GoesBackThroughGameIn_AndASecondRunSubmitsASecondEntry()
     {
