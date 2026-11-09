@@ -4,10 +4,10 @@ namespace RunnyScrub.Scenes;
 
 /// <summary>
 /// The "main" screen (<c>mainscreen.js</c>): one screen for every menu and the game, with the scrolling world under
-/// all of it. T9 ports <c>initialise</c> (<c>:153-159</c>) and the update order of <c>:161-188</c> with the world:
-/// <see cref="ScenaryBuilder"/>, <see cref="PlatformBuilder"/> and the <see cref="Director"/>'s camera and menu
-/// scroll. The director's menus (T10), the environment and additional scenery (T11/T12) and the character (T13) are
-/// named empty stubs in their places in that order.
+/// all of it: <c>initialise</c> (<c>:153-159</c>) and the update order of <c>:161-188</c> with the world:
+/// <see cref="ScenaryBuilder"/>, <see cref="AdditionalScenary"/>, <see cref="PlatformBuilder"/>,
+/// <see cref="WorldEnvironment"/> and the <see cref="Director"/>'s camera and menu scroll. The director's menus are
+/// not ported yet; the character is a named empty stub in its place in that order.
 /// </summary>
 public sealed class MainScene : IScene
 {
@@ -27,11 +27,13 @@ public sealed class MainScene : IScene
     {
         _fx = fx;
         _camera = camera;
-        // mainscreen.js:63-65 (the other objects of :66-68 are T11-T13's)
+        // mainscreen.js:63-68 (the character of :67 is a later ticket's)
         World = new MainWorld();
         Director = new Director();
         Platforms = new PlatformBuilder(World, Director) { Rng = random };
         Scenary = new ScenaryBuilder(Director);
+        Additional = new AdditionalScenary(Scenary, Director) { Rng = random };
+        Environment = new WorldEnvironment(Director, Platforms, _fx) { Rng = random };
     }
 
     public string Name => "Main";
@@ -48,6 +50,12 @@ public sealed class MainScene : IScene
     /// <summary><c>this.scenaryBuilder</c> (<c>mainscreen.js:65</c>).</summary>
     public ScenaryBuilder Scenary { get; }
 
+    /// <summary><c>this.additionalScenary</c> (<c>mainscreen.js:66</c>).</summary>
+    public AdditionalScenary Additional { get; }
+
+    /// <summary><c>this.environment</c> (<c>mainscreen.js:68</c>).</summary>
+    public WorldEnvironment Environment { get; }
+
     /// <summary><c>initialise</c> (<c>mainscreen.js:153-159</c>).</summary>
     public void Enter()
     {
@@ -56,6 +64,8 @@ public sealed class MainScene : IScene
         World.CharacterSpeedTarget = MainWorld.CharacterSpeedBase;
         _camera.Zoom = 0.7f;
         EffectsController.Trigger(_fx, EffectsPreset.MainScreenStart);
+        // effectscontroller.js:35, the MainScreen_Start case (Game_Start sets it true, :40)
+        Environment.DropletsGenerateWarp = false;
     }
 
     /// <summary><c>update</c> (<c>mainscreen.js:161-188</c>): the updates, then the draws, in the JS order.</summary>
@@ -82,17 +92,21 @@ public sealed class MainScene : IScene
 
         // :176-180
         Scenary.Update();
-        UpdateAdditionalScenary();
+        // :177
+        Additional.Update();
         Platforms.Update();
         Director.UpdateCameraBounds(_camera);
-        UpdateEnvironment();
+        // :180
+        Environment.Update();
 
         // DRAW (:183-187)
         Scenary.Draw(ctx.Draw);
-        DrawAdditionalScenary();
+        // :184 (Q15: draws nothing)
+        Additional.Draw(ctx.Draw);
         Platforms.Draw(ctx.Draw);
         DrawCharacter();
-        DrawEnvironment();
+        // :187 (the 180 raindrop draws happen here)
+        Environment.Draw(ctx.Draw);
     }
 
     public void Draw(SceneDrawContext ctx) { }
@@ -102,18 +116,6 @@ public sealed class MainScene : IScene
     /// <summary><c>this.character.update()</c> (<c>mainscreen.js:173</c>): T13.</summary>
     private void UpdateCharacter() { }
 
-    /// <summary><c>this.additionalScenary.update()</c> (<c>mainscreen.js:177</c>): T11.</summary>
-    private void UpdateAdditionalScenary() { }
-
-    /// <summary><c>this.environment.update()</c> (<c>mainscreen.js:180</c>): T11.</summary>
-    private void UpdateEnvironment() { }
-
-    /// <summary><c>this.additionalScenary.draw()</c> (<c>mainscreen.js:184</c>): T11.</summary>
-    private void DrawAdditionalScenary() { }
-
     /// <summary><c>this.character.draw()</c> (<c>mainscreen.js:186</c>): T13.</summary>
     private void DrawCharacter() { }
-
-    /// <summary><c>this.environment.draw()</c> (<c>mainscreen.js:187</c>): T11.</summary>
-    private void DrawEnvironment() { }
 }

@@ -181,8 +181,7 @@ public class ClickToPlaySplashTests
         var sprites185 = first.Requests.OfType<SpriteRequest>().ToArray();
         Assert.All(sprites185, r => Assert.False(r.Gui));
         // platformBuilder.draw (mainscreen.js:185) runs after updateCameraBounds (:179): slot 0 ([0,256], top 0,
-        // visualtype 0) is in view. (The later slots' values differ from the trace here: until T11 the environment
-        // and additional-scenery draws are stubs, so this stream is not sliced as in the capture.)
+        // visualtype 0) is in view.
         Assert.Contains(
             sprites185,
             r => r.Tex == "platform_1" && r.X == 128f && r.Y == -2500f && r.W == 256f && r.H == 5000f
