@@ -107,6 +107,9 @@ public sealed class GameLogic
     private Task<ScoreEntry?>? _best;
     private bool _lookupsTaken;
 
+    // T16 replay: the run seed the next game_init takes instead of drawing one (null: draw from the global stream).
+    private uint? _replaySeed;
+
     public GameLogic(
         MainWorld main,
         Director director,
@@ -229,6 +232,18 @@ public sealed class GameLogic
                 _reply = Task.FromException<ScoreEntry?>(e);
             }
         }
+    }
+
+    /// <summary>
+    /// T16 replay: enters game_init with a known run seed. The next <see cref="Update"/> runs the game_init case
+    /// exactly as the real game does (the builder on <see cref="Mulberry32"/>(runSeed), the <c>:203</c> scroll, the
+    /// track, <c>setUpForIntro</c>, the runner) but takes the seed from here and draws nothing from the global stream.
+    /// The caller restores the platform snapshot and the camera focus first (<see cref="ReplayDriver"/>).
+    /// </summary>
+    public void StartReplay(uint runSeed)
+    {
+        _replaySeed = runSeed;
+        State = "game_init";
     }
 
     /// <summary><c>update</c> (<c>gamelogic.js:49-587</c>).</summary>
@@ -885,8 +900,17 @@ public sealed class GameLogic
     private void GameInit()
     {
         // A3, first thing in the case (manifest rngSplit.rule): runSeed = floor(global() * 2^32) from the global
-        // stream, then the platform builder on its own stream.
-        RunSeed = (uint)Math.Floor(_global.NextDouble() * 4294967296.0);
+        // stream, then the platform builder on its own stream. A replay (StartReplay) brings its seed instead.
+        if (_replaySeed is { } seed)
+        {
+            RunSeed = seed;
+            _replaySeed = null;
+        }
+        else
+        {
+            RunSeed = (uint)Math.Floor(_global.NextDouble() * 4294967296.0);
+        }
+
         _startedAt = Clock();
         _platforms.Rng = RunStreamFactory(RunSeed);
         // The snapshot, before the scroll below and setUpForIntro: nothing has been drawn from the run stream yet.

@@ -144,6 +144,12 @@ public class GameRunTraceTests
     // The run is made once and shared by the facts below (it steps 3309 ticks and parses every trace line).
     private static readonly Lazy<Run> Replay = new(RunReplay);
 
+    /// <summary>
+    /// T16's fixture: the one submission the real-loop run above recorded (RUNNY_SEED 12345, the manifest inputLog
+    /// script), as the fake score board received it.
+    /// </summary>
+    internal static ScoreSubmission RecordedSubmission => Replay.Value.Board.Submissions.Single();
+
     private static Run RunReplay()
     {
         var manifest = Manifest();

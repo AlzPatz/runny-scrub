@@ -73,13 +73,30 @@ The run is deterministic: a fixed 1/60 step, one seeded mulberry32 stream, and t
 seeded with `runSeed` at game_init (A3). So `runSeed` + `platformSnapshot` + `inputLog` is enough to replay a run.
 The server runs the same game build headless (no window, no audio), restores the snapshot, seeds the platform
 stream, feeds the logged left-held bit to each step and checks that the run dies on the submitted step with the
-submitted distance and platforms. The replay must use the same build and runtime as the client that made the run
-(floating point and `Math.Sin`/`Math.Cos` results are only trusted on the same build); `gameVersion` selects it.
+submitted distance and platforms.
+
+The replay must run the same build on the same OS and runtime as the client that made the run (`gameVersion` selects
+the build). The gameplay maths is libm-dependent (`Math.Exp`/`Math.Sin` in the platform builder, `Math.Sin` in the
+intro camera track), and .NET's libm can differ from another machine's or runtime's, and from V8's fdlibm, by 1 ulp.
+The known 1-ulp-sensitive spot is the lightning bolt code, which compares `Math.Cos`/`Math.Acos`/`Math.Sin` results
+against thresholds: a different branch changes the lightning's RNG consumption and so shifts every later draw of
+that stream. So either stage 2 stays on the same build, OS and runtime, or the lightning branch decisions are made
+libm-independent. In scope terms: the replay runs the lightning and the other cosmetic code on a throwaway stream,
+so that shift cannot change a replay verdict; it does break frame-for-frame comparison with the reference capture.
+
+The seam as built is `ReplayDriver.Replay(submission, measure)` in `src/RunnyScrub/Score/ReplayDriver.cs`. It takes
+the `ScoreSubmission` (`runSeed`, `platformSnapshot`, `inputLog`) and a sprite batch over the game's fonts (the
+director's text box and message box measure text when they are built). It rebuilds the world headless (no window,
+audio, score board or menus), restores all 25 snapshot slots (`PlatformSnapshot.Restore`), enters game_init with the
+run seed (`GameLogic.StartReplay`), feeds the logged left-held bit to each game step at the fixed 1/60 step, and
+returns steps, distance, seconds, platforms and score (`ReplayResult`), or null if the log ends before the runner
+dies.
 
 The recorder seam is `GameLoop.Frame`, right after `var state = input.Consume(Tick + 1);`: while the run is in the
 `game` state, the step's `LeftHeld` bit is appended to the log, and a replay swaps `Consume` for the log, the same
-seam the scripted-input tool uses. Ticket T16 proves the replay locally (a recorded run replays to the same death
-step and score) before any server work starts. Runs that fail replay are kept but hidden, for the operator to look at.
+seam the scripted-input tool uses. Ticket T16's `ReplayDriverTests` check the replay locally: the run recorded
+through the real loop (the trace run, seed 12345) must replay to the same death step and score, and flipping one held
+bit must change the outcome. Runs that fail replay are kept but hidden, for the operator to look at.
 
 ## Server-issued seed
 

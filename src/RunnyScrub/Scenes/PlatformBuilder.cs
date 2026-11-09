@@ -364,6 +364,21 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
         return WorkingClosestheight;
     }
 
+    /// <summary>
+    /// T16: the level state of the replay's snapshot restore, the inverse of
+    /// <c>PlatformSnapshot.Capture</c>. <see cref="NumActivePlatforms"/> and
+    /// <see cref="LevelLastPlatformIndex"/> are not snapshotted because <see cref="SetUpForIntro"/> recomputes both
+    /// before anything reads them.
+    /// </summary>
+    public void RestoreLevelState(double furthestRight, double furthestTop, string? trend, string? lastType, double lastDifficulty)
+    {
+        PlatformFurthestRight = furthestRight;
+        PlatformFurthestTop = furthestTop;
+        LevelCurrentplatformtrend = trend;
+        LevelLastplatformtype = lastType;
+        LevelLastplatformdifficulty = lastDifficulty;
+    }
+
     /// <summary><c>initialise</c> (<c>platformbuilder.js:373-414</c>).</summary>
     public void Initialise()
     {

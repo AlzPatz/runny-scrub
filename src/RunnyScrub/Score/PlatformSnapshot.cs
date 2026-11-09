@@ -82,6 +82,45 @@ public sealed class PlatformSnapshot
 
     /// <summary>The snapshot as JSON (<see cref="ScoreJson.Options"/>), for <see cref="ScoreSubmission.PlatformSnapshot"/>.</summary>
     public JsonNode ToJson() => JsonSerializer.SerializeToNode(this, ScoreJson.Options)!;
+
+    /// <summary>Reads a snapshot back from <see cref="ScoreSubmission.PlatformSnapshot"/> (<see cref="ScoreJson.Options"/>).</summary>
+    public static PlatformSnapshot FromJson(JsonNode node) =>
+        node.Deserialize<PlatformSnapshot>(ScoreJson.Options) ?? throw new FormatException("platformSnapshot: not a snapshot");
+
+    /// <summary>
+    /// T16: the replay's restore, the inverse of <see cref="Capture"/>: all 25 slots (active 1 and freed −1 alike, so
+    /// the builder's free-slot search and <c>setUpForIntro</c>'s stale tops are the run's), the level state and the
+    /// director's camera focus.
+    /// </summary>
+    /// <remarks>
+    /// The draw-only arrays (<c>PlatformX/Y/W/H/X0/X1/Y0/Y1</c>) are not restored. The camera world bounds
+    /// <c>setUpForIntro</c> reads must then be derived by the caller with <see cref="Director.UpdateCameraBounds"/> at
+    /// zoom 0.7f, as the step before game_init left them.
+    /// </remarks>
+    public void Restore(PlatformBuilder platforms, Director director)
+    {
+        // A JSON "slots": null deserialises to null despite the annotation.
+        var count = Slots?.Count ?? 0;
+        if (count != MainWorld.PlatformMaxNumber)
+        {
+            throw new FormatException($"platformSnapshot: {count} slots, expected {MainWorld.PlatformMaxNumber}");
+        }
+
+        for (var i = 0; i < MainWorld.PlatformMaxNumber; i++)
+        {
+            var slot = Slots[i];
+            platforms.PlatformActive[i] = slot.Active;
+            platforms.PlatformLeft[i] = slot.Left;
+            platforms.PlatformRight[i] = slot.Right;
+            platforms.PlatformTop[i] = slot.Top;
+            platforms.PlatformVisualtype[i] = slot.Visualtype;
+            platforms.PlatformJumptype[i] = slot.Jumptype;
+        }
+
+        platforms.RestoreLevelState(FurthestRight, FurthestTop, Trend, LastType, LastDifficulty);
+        director.CameraFocusX = CameraFocusX;
+        director.CameraFocusY = CameraFocusY;
+    }
 }
 
 /// <summary>One platform slot at game_init, in the builder's storage widths (Int8Array / Float32Array).</summary>

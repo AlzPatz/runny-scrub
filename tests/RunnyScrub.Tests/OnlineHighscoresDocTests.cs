@@ -32,7 +32,7 @@ public class OnlineHighscoresDocTests
     public void Doc_NamesTheEndpoints()
     {
         var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs", "online-highscores.md"));
-        foreach (var required in new[] { "POST /scores", "GET /scores/top?n", "GET /scores/best/{token}", "Cloudflare Worker", "D1" })
+        foreach (var required in new[] { "POST /scores", "GET /scores/top?n", "GET /scores/best/{token}", "Cloudflare Worker", "D1", "ReplayDriver", "libm" })
         {
             Assert.Contains(required, text, StringComparison.Ordinal);
         }

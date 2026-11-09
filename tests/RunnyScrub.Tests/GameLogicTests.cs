@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using RunnyScrub.Engine;
 using RunnyScrub.Graphics;
 using RunnyScrub.Scenes;
@@ -641,6 +642,81 @@ public class GameLogicTests
         var submission = new ScoreSubmission { PlatformSnapshot = s.ToJson() };
         var text = System.Text.Json.JsonSerializer.Serialize(submission, ScoreJson.Options);
         Assert.Contains("\"platformSnapshot\":{\"slots\":[{\"active\":", text);
+    }
+
+    [Fact]
+    public void StartReplay_EntersGameInitWithTheGivenSeed_DrawsNothingFromTheGlobalStream_StaysInTheGameState()
+    {
+        var h = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
+        CountingRandom? run = null;
+        h.Logic.RunStreamFactory = seed => run = new CountingRandom(new Mulberry32(seed));
+        h.Play();
+
+        h.Logic.StartReplay(4058110442u);
+        Assert.Equal("game_init", h.Logic.State);
+        var calls = h.Global.Calls;
+        h.Step();
+
+        Assert.Equal("game_intro", h.Logic.State);
+        Assert.Equal(4058110442u, h.Logic.RunSeed);
+        // No run-seed draw (and nothing else) from the global stream on the game_init step.
+        Assert.Equal(calls, h.Global.Calls);
+        Assert.NotNull(run);
+        Assert.Same(run, h.Platforms.Rng);
+        Assert.True(run!.Calls > 0);
+        Assert.NotNull(h.Logic.Snapshot);
+        Assert.Equal(new[] { "game" }, h.DirectorStates);
+    }
+
+    [Fact]
+    public void Snapshot_Restore_IsTheInverseOfCapture_ForActiveAndFreedSlots()
+    {
+        var world = new MainWorld { CharacterSpeedTarget = MainWorld.CharacterSpeedBase, DifficultyCurrentScalar = 0.3 };
+        var director = Directors.Create();
+        var platforms = new PlatformBuilder(world, director) { Rng = new Mulberry32(7) };
+        platforms.Initialise();
+        // Build a few platforms ahead, from a moved camera (as Snapshot_Capture_… does).
+        director.CameraFocusX = 1000.0;
+        for (var i = 0; i < 10; i++)
+        {
+            platforms.Update();
+        }
+
+        Assert.Equal(-1, platforms.PlatformActive[24]);
+        platforms.PlatformTop[24] = 123.5f; // a stale value in a freed slot
+        director.CameraFocusX = 4321.0;
+        director.CameraFocusY = -77.0;
+
+        var first = PlatformSnapshot.Capture(platforms, director);
+        var restored = PlatformSnapshot.FromJson(first.ToJson());
+        var freshDirector = Directors.Create();
+        var fresh = new PlatformBuilder(new MainWorld(), freshDirector);
+        restored.Restore(fresh, freshDirector);
+        var second = PlatformSnapshot.Capture(fresh, freshDirector);
+
+        Assert.True(JsonNode.DeepEquals(first.ToJson(), second.ToJson()));
+        // Freed (-1) entries as well as active ones.
+        Assert.Equal(platforms.PlatformActive, fresh.PlatformActive);
+        Assert.Contains((sbyte)-1, fresh.PlatformActive);
+        Assert.Contains((sbyte)1, fresh.PlatformActive);
+        Assert.Equal(123.5f, fresh.PlatformTop[24]);
+        Assert.Equal(platforms.PlatformFurthestRight, fresh.PlatformFurthestRight);
+        Assert.Equal(platforms.PlatformFurthestTop, fresh.PlatformFurthestTop);
+        Assert.Equal(platforms.LevelCurrentplatformtrend, fresh.LevelCurrentplatformtrend);
+        Assert.Equal(platforms.LevelLastplatformtype, fresh.LevelLastplatformtype);
+        Assert.Equal(platforms.LevelLastplatformdifficulty, fresh.LevelLastplatformdifficulty);
+        Assert.Equal(4321.0, freshDirector.CameraFocusX);
+        Assert.Equal(-77.0, freshDirector.CameraFocusY);
+    }
+
+    [Fact]
+    public void Snapshot_Restore_RejectsAWrongSlotCount()
+    {
+        var director = Directors.Create();
+        var platforms = new PlatformBuilder(new MainWorld(), director);
+        var snapshot = new PlatformSnapshot { Slots = [new PlatformSlotSnapshot { Active = 1 }] };
+
+        Assert.Throws<FormatException>(() => snapshot.Restore(platforms, director));
     }
 
     private static void AssertInOrder(string json, params string[] keys)
