@@ -33,7 +33,8 @@ namespace RunnyScrub.Graphics;
 /// last step's state and draw list are reused for every advance. That is exact for one step or fewer per render, for
 /// the reference schedule, and while the state is constant; after a longer stall the cap leaves the trail within
 /// 0.735^10 (the red channel's feedback factor at blur 0.7, about 0.046) of the fixed point the skipped advances would
-/// have converged it to.
+/// have converged it to. Capture runs hold the step loop on <see cref="IsBehind"/> (<c>RunnyApp.OnStartup</c>), so
+/// there k ≤ 1 and every advance uses its own step's state, as the reference schedule does.
 /// </para>
 /// </remarks>
 public sealed class FeedbackClock
@@ -49,6 +50,12 @@ public sealed class FeedbackClock
 
     /// <summary>The fixed-step tick the feedback has advanced to.</summary>
     public int RenderedTick { get; private set; }
+
+    /// <summary>
+    /// True while a completed step (<paramref name="tick"/>, <c>GameLoop.Tick</c>) has not been rendered yet, i.e. the
+    /// next render would advance the feedback. Pure: changes nothing.
+    /// </summary>
+    public bool IsBehind(int tick) => tick > RenderedTick;
 
     /// <summary>
     /// The plans to execute, in order, for a render of step <paramref name="tick"/> (<c>GameLoop.Tick</c>) with that

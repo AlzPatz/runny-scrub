@@ -285,6 +285,82 @@ public class GameLoopTests
     }
 
     [Fact]
+    public void FeedbackClock_IsBehind_UntilTheTickIsRendered()
+    {
+        var fx = new Effects();
+        EffectsController.Trigger(fx, EffectsPreset.MainScreenStart);
+        fx.Update();
+
+        var clock = new FeedbackClock();
+        Assert.False(clock.IsBehind(0));
+        Assert.True(clock.IsBehind(1));
+        // Pure: asking twice changes nothing.
+        Assert.True(clock.IsBehind(1));
+        Assert.Equal(0, clock.RenderedTick);
+
+        Assert.Single(clock.PlansForRender(fx.State, 1));
+        Assert.False(clock.IsBehind(1));
+        Assert.True(clock.IsBehind(2));
+    }
+
+    [Fact]
+    public void CaptureLockstep_OneStepPerRender_FeedbackAdvancesOncePerStep_ListedTickStillHolds()
+    {
+        // The main screen (combine on), as RunnyApp renders it.
+        var fx = new Effects();
+        EffectsController.Trigger(fx, EffectsPreset.MainScreenStart);
+        fx.Update();
+        var state = fx.State;
+        Assert.True(state.CombineOn);
+
+        // Wired as RunnyApp.OnStartup with capture on: hold = AwaitingRender || (Lockstep && IsBehind(Tick)).
+        var schedule = new CaptureSchedule([3]);
+        var clock = new FeedbackClock();
+        var manager = new SceneManager([new StepScene("A", [])]);
+        manager.Start();
+        GameLoop? loop = null;
+        loop = new GameLoop(
+            manager, new SoundManager(new FakeSoundBackend()), new GameCamera(), new StepInput([]),
+            schedule.OnTick, () => schedule.AwaitingRender || clock.IsBehind(loop!.Tick));
+
+        // A slow frame worth 5 steps runs one; the rest are dropped, not queued.
+        Assert.Equal(1, loop.Frame(5f / 60f, NoInput));
+        Assert.Equal(1, loop.Tick);
+
+        // Not rendered yet: no step runs.
+        Assert.Equal(0, loop.Frame(5f / 60f, NoInput));
+        Assert.Equal(1, loop.Tick);
+
+        // The render advances the feedback exactly once and releases the hold.
+        Assert.Single(clock.PlansForRender(state, loop.Tick));
+        Assert.Equal(loop.Tick, clock.RenderedTick);
+        Assert.Equal(1, loop.Frame(5f / 60f, NoInput));
+        Assert.Equal(2, loop.Tick);
+
+        Assert.Single(clock.PlansForRender(state, loop.Tick));
+        Assert.Equal(1, loop.Frame(5f / 60f, NoInput));
+        Assert.Equal(3, loop.Tick);
+
+        // Tick 3 is listed: after the feedback render the hold stays until the capture takes it.
+        Assert.True(schedule.AwaitingRender);
+        Assert.Single(clock.PlansForRender(state, loop.Tick));
+        Assert.False(clock.IsBehind(loop.Tick));
+        Assert.Equal(0, loop.Frame(5f / 60f, NoInput));
+        Assert.Equal(3, loop.Tick);
+        Assert.Equal(new[] { 3 }, schedule.TakePending());
+
+        // Twenty more renders: one plan each, the clock caught up after each, one step per frame.
+        for (var i = 0; i < 20; i++)
+        {
+            Assert.Equal(1, loop.Frame(5f / 60f, NoInput));
+            Assert.Single(clock.PlansForRender(state, loop.Tick));
+            Assert.Equal(loop.Tick, clock.RenderedTick);
+        }
+
+        Assert.Equal(23, loop.Tick);
+    }
+
+    [Fact]
     public void CaptureOff_SameFramesRunExactlyAsWithoutHold()
     {
         var dts = new[] { 2f / 60f, 2f / 60f, 0f, 2f / 60f, 0.1f, 0.005f, 0.03f, 2f / 60f };

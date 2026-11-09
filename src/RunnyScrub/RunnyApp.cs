@@ -21,7 +21,8 @@ namespace RunnyScrub;
 /// bilinear", keeping 4:3 with black bars (<see cref="WindowLayout"/>). F11 or Alt+Enter toggles borderless fullscreen
 /// and Esc leaves it (<see cref="NextDisplayState"/>). At start the window grows to the largest whole multiple of
 /// 800×600 that fits the monitor's usable area. In a check run (<see cref="WindowSettings.CheckMode"/>) the window
-/// stays 800×600 and the fullscreen keys are off. Nothing is remembered between runs. The app starts on Click To Play (<see cref="RunnyGame"/>: Click To Play → splash →
+/// stays 800×600 and the fullscreen keys are off. With frame capture on (RUNNY_SHOT_DIR) the step loop runs at most one
+/// fixed step per rendered frame (<see cref="FrameCapture.Lockstep"/>, <see cref="FeedbackClock.IsBehind"/>). Nothing is remembered between runs. The app starts on Click To Play (<see cref="RunnyGame"/>: Click To Play → splash →
 /// main); with <c>RUNNY_DEBUG=1</c> the <see cref="SmokeScene"/> comes first and Tab cycles the scenes
 /// (<see cref="DebugSettings"/>), and the CRT is turned on (<see cref="ApplyDebugEffects"/>), so the smoke scene is
 /// drawn through the CRT path. If the audio device can't start,
@@ -144,8 +145,12 @@ public sealed class RunnyApp : IApplication
         _scenes = new SceneManager(CreateScenes(_sprites, _effects, _gameCamera, _random, _debug.Enabled, board, token,
             recorder));
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
-        // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list.
-        _loop = new GameLoop(_scenes, _sound, _gameCamera, input, _capture.OnTick, () => _capture.AwaitingRender);
+        // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list. In capture runs
+        // (lockstep) no step runs either while the last completed step has not been rendered, so the feedback advances
+        // once per step with that step's own state (k ≤ 1 in FeedbackClock), as the reference's one render per step.
+        _loop = new GameLoop(
+            _scenes, _sound, _gameCamera, input, _capture.OnTick,
+            () => _capture.AwaitingRender || (_capture.Lockstep && _feedback.IsBehind(_loop.Tick)));
         // The input recorder sits right after each step's input is consumed (survey §7).
         _loop.OnInput = recorder.Record;
         // graphics.update (sfx.update) after game.update every step (core.js:378-386).

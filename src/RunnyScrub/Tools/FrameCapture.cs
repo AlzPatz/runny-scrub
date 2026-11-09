@@ -35,6 +35,13 @@ public sealed class FrameCapture
     /// </summary>
     public bool AwaitingRender => _stage != null && _schedule.AwaitingRender;
 
+    /// <summary>
+    /// True when capture is on (RUNNY_SHOT_DIR set): the step loop then runs at most one fixed step per rendered
+    /// frame, so the frame feedback advances once per step with that step's own state, as the reference capture's one
+    /// render per 1/60 s step does. False when capture is off, so normal play is unchanged.
+    /// </summary>
+    public bool Lockstep => _settings.Enabled;
+
     public void CreateResources(IServices services)
     {
         if (!_settings.Enabled || _schedule.Count == 0 || _settings.Directory is null)
