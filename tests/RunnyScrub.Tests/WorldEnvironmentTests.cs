@@ -19,7 +19,9 @@ public class WorldEnvironmentTests
     /// </summary>
     private static World MakeWorld(IRandomSource rng)
     {
-        var director = new Director { CameraFocusX = 0.0, CameraFocusY = 0.0 };
+        var director = Directors.Create();
+        director.CameraFocusX = 0.0;
+        director.CameraFocusY = 0.0;
         director.UpdateCameraBounds(new GameCamera { Zoom = 0.7f });
         var main = new MainWorld { DifficultyCurrentScalar = 0.3, CharacterSpeedTarget = MainWorld.CharacterSpeedBase };
         var platforms = new PlatformBuilder(main, director);
@@ -38,7 +40,7 @@ public class WorldEnvironmentTests
         var values = new List<double> { 0.5, 0.25, 0.5 };
         values.AddRange(Enumerable.Repeat(0.1, 177));
         var rng = new ScriptedRandomSource(values);
-        var environment = new WorldEnvironment(new Director(), new PlatformBuilder(new MainWorld(), new Director()), new Effects())
+        var environment = new WorldEnvironment(Directors.Create(), new PlatformBuilder(new MainWorld(), Directors.Create()), new Effects())
         {
             Rng = rng,
         };
@@ -179,7 +181,7 @@ public class WorldEnvironmentTests
     {
         // additionalscenary.js:58 and :96 compare numbers with strings (always false): no early return, so the main
         // screen's first update (tick 185, bounds undefined) spawns a spotlight from 4 draws (:101, :118, :129, :138).
-        var director = new Director();
+        var director = Directors.Create();
         var scenary = new ScenaryBuilder(director);
         var rng = new ScriptedRandomSource(new[] { 0.5, 0.5, 0.5, 0.5 });
         var additional = new AdditionalScenary(scenary, director) { Rng = rng };
@@ -199,7 +201,7 @@ public class WorldEnvironmentTests
     [Fact]
     public void AdditionalScenary_WithBounds_PlacesASkySpotlight()
     {
-        var director = new Director();
+        var director = Directors.Create();
         director.UpdateCameraBounds(new GameCamera { Zoom = 0.7f });
         var scenary = new ScenaryBuilder(director);
         scenary.Update();
@@ -224,7 +226,7 @@ public class WorldEnvironmentTests
     public void MainScene_Enter_LeavesWarpOff_AndAnUpdateDraws60Raindrops()
     {
         var random = new Mulberry32(12345);
-        var scene = new MainScene(new Effects(), new GameCamera(), random);
+        var scene = new MainScene(new Effects(), new GameCamera(), random, Directors.Measure());
         scene.Enter();
         Assert.False(scene.Environment.DropletsGenerateWarp);
 

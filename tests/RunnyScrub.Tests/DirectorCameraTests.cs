@@ -1,5 +1,6 @@
 using System.Numerics;
 using RunnyScrub.Engine;
+using RunnyScrub.Graphics;
 using RunnyScrub.Scenes;
 
 namespace RunnyScrub.Tests;
@@ -10,10 +11,12 @@ namespace RunnyScrub.Tests;
 /// </summary>
 public class DirectorCameraTests
 {
+    private static readonly StepInputState NoInput = new(false, false, false, false, false, false, Vector2.Zero);
+
     private static (Director Director, PlatformBuilder Platforms) Create()
     {
         var main = new MainWorld { DifficultyCurrentScalar = 0.3, CharacterSpeedTarget = MainWorld.CharacterSpeedBase };
-        var director = new Director();
+        var director = Directors.Create();
         var platforms = new PlatformBuilder(main, director) { Rng = new ScriptedRandomSource() };
         platforms.Initialise();
         return (director, platforms);
@@ -32,7 +35,7 @@ public class DirectorCameraTests
         var xs = new List<double>();
         for (var i = 0; i < 3; i++)
         {
-            director.Update(platforms);
+            director.Update(platforms, NoInput, new StepDrawList());
             xs.Add(director.CameraFocusX);
             // The only platform (slot 0) has top 0: y stays 0.
             Assert.Equal(0.0, director.CameraFocusY);
@@ -70,7 +73,9 @@ public class DirectorCameraTests
     [Fact]
     public void UpdateCameraBounds_WritesCameraAndZoomedBounds()
     {
-        var director = new Director { CameraFocusX = 33.0, CameraFocusY = -12.0 };
+        var director = Directors.Create();
+        director.CameraFocusX = 33.0;
+        director.CameraFocusY = -12.0;
         var camera = new GameCamera { Zoom = 0.7f };
 
         director.UpdateCameraBounds(camera);

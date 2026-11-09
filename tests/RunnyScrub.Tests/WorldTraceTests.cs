@@ -59,7 +59,7 @@ public class WorldTraceTests
 
         // The first main update sets these (mainscreen.js:156, :166).
         var main = new MainWorld { DifficultyCurrentScalar = 0.3, CharacterSpeedTarget = MainWorld.CharacterSpeedBase };
-        var director = new Director();
+        var director = Directors.Create();
         var builder = new PlatformBuilder(main, director);
         var scenary = new ScenaryBuilder(director);
         var additional = new AdditionalScenary(scenary, director);

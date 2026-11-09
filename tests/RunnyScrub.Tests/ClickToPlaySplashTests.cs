@@ -32,7 +32,7 @@ public class ClickToPlaySplashTests
         Effects fx = new();
         GameCamera cam = new();
         // RUNNY_SEED=12345: the global stream the reference capture seeded.
-        var scenes = new SceneManager(RunnyGame.Create(fx, cam, new Mulberry32(12345)));
+        var scenes = new SceneManager(RunnyGame.Create(fx, cam, new Mulberry32(12345), Directors.Measure()));
         scenes.Start();
         var snapshots = new Dictionary<int, Snapshot>();
         GameLoop? loop = null;

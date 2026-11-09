@@ -24,7 +24,9 @@ public class ScenaryBuilderTests
 
     private static SpriteRequest[] Frame(double focusX, double focusY)
     {
-        var director = new Director { CameraFocusX = focusX, CameraFocusY = focusY };
+        var director = Directors.Create();
+        director.CameraFocusX = focusX;
+        director.CameraFocusY = focusY;
         director.UpdateCameraBounds(new GameCamera { Zoom = 0.7f });
         var scenery = new ScenaryBuilder(director);
         var list = new StepDrawList();

@@ -1,4 +1,5 @@
 using RunnyScrub.Engine;
+using RunnyScrub.Graphics;
 
 namespace RunnyScrub.Scenes;
 
@@ -17,11 +18,12 @@ public static class RunnyGame
     /// <summary>
     /// The screens in order: <see cref="ClickToPlayScene"/> (the start screen, <c>game.js:3</c>),
     /// <see cref="SplashScene"/>, <see cref="MainScene"/>. <paramref name="random"/> is the global stream
-    /// (<c>Math.random</c>); the main screen's platform builder draws from it.
+    /// (<c>Math.random</c>); the main screen's platform builder and menu title text draw from it.
+    /// <paramref name="measure"/> measures text for the director's text box (it needs the loaded fonts).
     /// </summary>
-    public static IReadOnlyList<IScene> Create(Effects effects, GameCamera camera, IRandomSource random)
+    public static IReadOnlyList<IScene> Create(Effects effects, GameCamera camera, IRandomSource random, SpriteBatch measure)
     {
-        var main = new MainScene(effects, camera, random);
+        var main = new MainScene(effects, camera, random, measure);
         var splash = new SplashScene(effects, camera, main);
         var clickToPlay = new ClickToPlayScene(splash);
         return new IScene[] { clickToPlay, splash, main };

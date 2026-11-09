@@ -156,7 +156,7 @@ public sealed class RunnyApp : IApplication
     public static IReadOnlyList<IScene> CreateScenes(
         SpriteBatch sprites, Effects effects, GameCamera camera, IRandomSource random, bool includeDebugScenes)
     {
-        var game = RunnyGame.Create(effects, camera, random);
+        var game = RunnyGame.Create(effects, camera, random, sprites);
         if (includeDebugScenes)
         {
             return new IScene[] { new SmokeScene(sprites) }.Concat(game).ToArray();

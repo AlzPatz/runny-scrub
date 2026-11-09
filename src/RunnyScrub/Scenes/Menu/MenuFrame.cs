@@ -9,7 +9,6 @@ namespace RunnyScrub.Scenes.Menu;
 /// geometry is computed once, from <see cref="MenuStyle"/> and the 800×600 screen, as the director does on entering
 /// <c>bg_frame_in</c> (<c>director.js:168-169, 1444-1494</c>).
 /// </summary>
-/// <remarks>The corner squares' entrance animation (<c>drawFrameIn</c>) belongs to the director ticket.</remarks>
 public sealed class MenuFrame
 {
     private const string White = "whitepixel";
@@ -107,6 +106,29 @@ public sealed class MenuFrame
     public void DrawBgFrameBackground(StepDrawList draw) =>
         Quad(draw, Black, HalfW, HalfH, _menuFrameWidth, _menuFrameHeight, MenuStyle.FrameBackgroundDepth,
             MenuStyle.FrameBackgroundOpacity);
+
+    /// <summary>
+    /// <c>drawFrameIn</c> (<c>director.js:1359-1392</c>; also inlined verbatim in <c>bg_frame_out</c>, <c>:274-306</c>):
+    /// truefrac = fraction², the frame background grown to truefrac of its size, then the four corner squares of size
+    /// truefrac·cornerSquareSize moving out from the screen centre to their corners (<c>:1450-1457</c>) while turning
+    /// truefrac·(rotations·360) degrees (<c>:1447</c>).
+    /// </summary>
+    public void DrawFrameIn(StepDrawList draw, double fraction)
+    {
+        // :1360
+        var truefrac = fraction * fraction;
+        // :1362-1364
+        Quad(draw, Black, HalfW, HalfH, _menuFrameWidth * truefrac, _menuFrameHeight * truefrac,
+            MenuStyle.FrameBackgroundDepth, MenuStyle.FrameBackgroundOpacity);
+        // :1365-1374 (totSquareAngRot, :1447)
+        var size = truefrac * _cornerSquareSize;
+        var rotDeg = (MainWorld.BgCornersquareNumberRotationsOnEntrance * 360.0) * truefrac;
+        // :1376-1391: TL, TR, BL, BR at centre + (corner − centre)·truefrac
+        CornerSquare(draw, HalfW + ((_tlX - HalfW) * truefrac), HalfH + ((_tlY - HalfH) * truefrac), size, rotDeg);
+        CornerSquare(draw, HalfW + ((_trX - HalfW) * truefrac), HalfH + ((_trY - HalfH) * truefrac), size, rotDeg);
+        CornerSquare(draw, HalfW + ((_blX - HalfW) * truefrac), HalfH + ((_blY - HalfH) * truefrac), size, rotDeg);
+        CornerSquare(draw, HalfW + ((_brX - HalfW) * truefrac), HalfH + ((_brY - HalfH) * truefrac), size, rotDeg);
+    }
 
     /// <summary>
     /// <c>draw_BgFrameBorder</c> (<c>director.js:1617-1657</c>): the four corner squares, then the border lines grown
@@ -314,6 +336,14 @@ public sealed class MenuFrame
 
     private static void Border(StepDrawList draw, double x, double y, double w, double h) =>
         Quad(draw, White, x, y, w, h, MenuStyle.FrameBorderDepth, MenuStyle.FrameBorderOpacity);
+
+    // The rotated whitepixel corner square of drawFrameIn (rotation in degrees, as requestDrawGUI takes it).
+    private static void CornerSquare(StepDrawList draw, double x, double y, double size, double rotDeg)
+    {
+        var o = MenuStyle.FrameBorderOpacity;
+        draw.DrawGui(White, (float)x, (float)y, (float)size, (float)size, (float)rotDeg, (float)MenuStyle.FrameBorderDepth,
+            (float)o, (float)o, (float)o, (float)o, 0f, 0f, 1f, 1f);
+    }
 
     private static void Quad(StepDrawList draw, string tex, double x, double y, double w, double h, double depth, double opacity) =>
         draw.DrawGui(tex, (float)x, (float)y, (float)w, (float)h, 0f, (float)depth,

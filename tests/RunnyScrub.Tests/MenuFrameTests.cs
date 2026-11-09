@@ -152,6 +152,26 @@ public class MenuFrameTests
         Assert.Equal(Gui("blackpixel", 400, 300, 760, 560, 0.88, Grey(0.8)), request);
     }
 
+    [Fact]
+    public void DrawFrameIn_Half_QuarterSizeBackground_ThenFourTurnedCornerSquaresQuarterWayOut()
+    {
+        // director.js:1359-1392 at fraction 0.5: truefrac 0.25. Background 760·0.25 × 560·0.25 = 190 × 140 at the
+        // centre; squares 10·0.25 = 2.5 px, turned 2·360·0.25 = 180°, at (400,300) + (corner − (400,300))·0.25 with
+        // corners (35,35), (765,35), (35,565), (765,565) (bg_frame_borderoffset 20 + 2·5 + 0.5·10).
+        var draw = new StepDrawList();
+        new MenuFrame().DrawFrameIn(draw, 0.5);
+
+        var requests = draw.Requests.Cast<SpriteRequest>().ToArray();
+        Assert.Equal(5, requests.Length);
+        Assert.Equal(Gui("blackpixel", 400, 300, 190, 140, 0.88, Grey(0.8)), requests[0]);
+        static SpriteRequest Square(double x, double y) =>
+            Gui("whitepixel", x, y, 2.5, 2.5, 0.5, Grey(0.95)) with { RotDeg = 180f };
+        Assert.Equal(Square(308.75, 233.75), requests[1]);
+        Assert.Equal(Square(491.25, 233.75), requests[2]);
+        Assert.Equal(Square(308.75, 366.25), requests[3]);
+        Assert.Equal(Square(491.25, 366.25), requests[4]);
+    }
+
     [Theory]
     [InlineData(0.0, 0.0)]
     [InlineData(0.5, 0.5)]

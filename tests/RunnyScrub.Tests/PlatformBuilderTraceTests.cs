@@ -53,7 +53,7 @@ public class PlatformBuilderTraceTests
 
         // The first main update sets these (mainscreen.js:156, :166).
         var main = new MainWorld { DifficultyCurrentScalar = 0.3, CharacterSpeedTarget = MainWorld.CharacterSpeedBase };
-        var director = new Director();
+        var director = Directors.Create();
         var builder = new PlatformBuilder(main, director);
 
         for (var f = FirstFrame; f <= LastFrame; f++)
@@ -168,7 +168,7 @@ public class PlatformBuilderTraceTests
         var lines = ReadFrames(187);
         var global = new Mulberry32(12345);
         var main = new MainWorld { DifficultyCurrentScalar = 0.3, CharacterSpeedTarget = MainWorld.CharacterSpeedBase };
-        var director = new Director();
+        var director = Directors.Create();
         var builder = new PlatformBuilder(main, director);
         builder.Initialise();
 

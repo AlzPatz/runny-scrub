@@ -12,7 +12,7 @@ public class PlatformBuilderTests
     private static (PlatformBuilder Builder, Director Director) Create(params double[] draws)
     {
         var main = new MainWorld { DifficultyCurrentScalar = 0.3, CharacterSpeedTarget = MainWorld.CharacterSpeedBase };
-        var director = new Director();
+        var director = Directors.Create();
         var builder = new PlatformBuilder(main, director) { Rng = new ScriptedRandomSource(draws) };
         builder.Initialise();
         return (builder, director);

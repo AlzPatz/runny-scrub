@@ -1,5 +1,6 @@
 using RunnyScrub.Engine;
 using RunnyScrub.Graphics;
+using RunnyScrub.Scenes;
 using RunnyScrub.Scenes.Menu;
 
 namespace RunnyScrub.Tests;
@@ -29,6 +30,24 @@ internal sealed class CountingRandom(Mulberry32 inner) : IRandomSource
         Calls++;
         return inner.NextDouble();
     }
+}
+
+/// <summary>
+/// Builds a <see cref="Director"/> for tests: its text box measures "_" in minstrel_36 at construction, so it needs
+/// the real fonts (<see cref="GameFonts.Load"/> from the test output, headless).
+/// </summary>
+internal static class Directors
+{
+    private static readonly Lazy<IReadOnlyDictionary<string, BitmapFont>> LoadedFonts =
+        new(() => GameFonts.Load(AppContext.BaseDirectory));
+
+    public static IReadOnlyDictionary<string, BitmapFont> Fonts => LoadedFonts.Value;
+
+    /// <summary>A sprite batch over the loaded fonts (for measuring only; nothing is drawn).</summary>
+    public static SpriteBatch Measure() => new(Fonts);
+
+    public static Director Create(Effects? fx = null, IRandomSource? rng = null) =>
+        new(fx ?? new Effects(), rng ?? new ScriptedRandomSource(), Measure());
 }
 
 /// <summary>Builds the expected <see cref="StepDrawList"/> requests from JS doubles, narrowed as the port narrows.</summary>

@@ -1,16 +1,64 @@
 using System.Numerics;
 using RunnyScrub.Engine;
+using RunnyScrub.Graphics;
+using RunnyScrub.Scenes.Menu;
 
 namespace RunnyScrub.Scenes;
 
 /// <summary>
-/// <c>director.js</c>, the camera part (T9): the camera focus and its world bounds, the menu state, and the menu
-/// background scroll. The menus themselves (the other states of <c>update</c>, <c>:171-1335</c>, and the entry
-/// actions of <c>changestate_menu</c>, <c>:1433-1567</c>) are T10's, which extends this class. The <c>main</c> values
-/// it reads are <see cref="MainWorld"/>'s constants.
+/// <c>director.js</c>: the camera focus and its world bounds, the menu background scroll (T9), and the menu states of
+/// <c>update</c> (<c>:162-1335</c>) with the entry actions of <c>changestate_menu</c> (<c>:1433-1567</c>) up to Play
+/// pressed and the <c>game_in</c> hand-off (T12): <c>start → bg_grayborder_in → bg_frame_in → main_in → main</c>,
+/// <c>main → main_out → bg_frame_out → game_in → game</c> (gamelogic is T13's stub), and the View Champions shell
+/// <c>highscore_in/highscore/highscore_out</c>. Not ported: login_*, newuser_* (no logins; Q12 goes with them), info_*
+/// (Q14, unreachable), bg_grayborder_out and game_out (empty in the JS). The <c>main</c> values it reads are
+/// <see cref="MainWorld"/>'s constants; <c>main.nu_stage</c> is <see cref="NuStage"/> here (only the director reads it).
 /// </summary>
+/// <remarks>
+/// Bug fixes: Q13 (<c>:1559-1565</c> spelt "highscores"/"highscores_out" and never matched; the port matches
+/// "highscore"/"highscore_out") and Q25 (<c>checkAndSetButtons</c> also on <c>highscore_out → main</c>, <c>:1316</c>).
+/// Buttons per A6: the left button reads "Set Name"/"Change Name", the right-hand slot (<c>buttons_new</c>) is not built,
+/// Play is always active. Q14 ("What is this?" inactive), Q21 (FPS readout, A8: reads 60) and Q22 (nothing resets the
+/// shockwave mode after Game_Start) are kept.
+/// </remarks>
 public sealed class Director
 {
+    private readonly Effects _fx;
+    private readonly IRandomSource _random;
+
+    // director.js:1446 (totalTime), and the update's working values (fraction/truefrac, :183-189, :268).
+    private double _totalTime;
+    private double _fraction;
+    private double _truefrac;
+    private double _stageTimerMod;
+
+    /// <param name="fx">
+    /// <c>graphics.sfx</c> / <c>game.sfxControl</c>: the button shockwaves (<c>director.js:350-366, 1272</c>) and the
+    /// Game_Start trigger (<c>:174</c>).
+    /// </param>
+    /// <param name="random">The global stream (<c>Math.random</c>) the title text draws from (<c>menu_titletext.js:30, 46</c>).</param>
+    /// <param name="measure">Measures text for the text box (<c>menu_textbox.js</c>).</param>
+    public Director(Effects fx, IRandomSource random, SpriteBatch measure)
+    {
+        _fx = fx;
+        _random = random;
+        // director.js:86 (the frame chrome of :1444-1494 is computed once in MenuFrame)
+        Frame = new MenuFrame();
+        Logo = new MenuLogo();
+        // director.js:97 (the "HAPPY" argument is never stored by menu_textbox.js; dropped)
+        Textbox = new MenuTextbox(measure, "minstrel_36", 52, CoordinateHelper.HalfWidth, 285.0, 662.0, 36.0,
+            new Col4(0.7, 0.7, 0.7, 0.7), new Col4(0.0, 0.8, 0.8, 0.8));
+        // director.js:99-101: display only (the JS never reads the speaker; there are no sounds)
+        ToggleSpeaker = new MenuToggle(true, 650.0, 152.0, 64.0, 64.0, "toggle",
+            0.0, 0.125, 0.0, 0.125,
+            0.25, 0.375, 0.0, 0.125);
+        // director.js:102-110
+        ToggleBarebones = MenuToggle.Barebones();
+        ToggleHalfSparkly = MenuToggle.HalfSparkly();
+        ToggleBellsNWhistles = MenuToggle.BellsNWhistles();
+        // director.js:112: the on-screen keyboard is for name entry, a later ticket.
+    }
+
     /// <summary><c>cameraFocus.x</c> (<c>director.js:9</c>, vec2(0,0)).</summary>
     public double CameraFocusX { get; set; }
 
@@ -43,10 +91,65 @@ public sealed class Director
     /// <summary><c>deltaY</c> (<c>director.js:1354</c>).</summary>
     public double DeltaY { get; private set; }
 
+    /// <summary><c>main.nu_stage</c> (<c>mainscreen.js:114</c>): the sub-stage of the highscore intro/outro.</summary>
+    public int NuStage { get; set; }
+
+    /// <summary>
+    /// The player's name (A6; it replaces the JS's <c>user.valid</c>): null or empty = no name set, so the left button
+    /// reads "Set Name"; otherwise "Change Name". The later name-entry ticket sets it.
+    /// </summary>
+    public string? PlayerName { get; set; }
+
+    /// <summary>
+    /// Called at <c>game_in</c> right after the Game_Start effects trigger (<c>director.js:174</c>), for the part of
+    /// Game_Start that <see cref="EffectsController"/> leaves to the environment (<c>effectscontroller.js:40</c>,
+    /// <c>environment.dropletsGenerateWarp = true</c>); <see cref="MainScene"/> wires it.
+    /// </summary>
+    public Action? OnGameStart { get; set; }
+
+    /// <summary>The frame chrome (gray borders, frame background and border, <c>drawFrameIn</c>).</summary>
+    public MenuFrame Frame { get; }
+
+    /// <summary><c>logo</c> (<c>director.js:86</c>).</summary>
+    public MenuLogo Logo { get; }
+
+    /// <summary><c>textbox_main</c> (<c>director.js:97</c>).</summary>
+    public MenuTextbox Textbox { get; }
+
+    /// <summary><c>toggle_speaker</c> (<c>director.js:99-101</c>), display only.</summary>
+    public MenuToggle ToggleSpeaker { get; }
+
+    /// <summary><c>toggle_barebones</c> (<c>director.js:102-104</c>).</summary>
+    public MenuToggle ToggleBarebones { get; }
+
+    /// <summary><c>toggle_halfsparkly</c> (<c>director.js:105-107</c>).</summary>
+    public MenuToggle ToggleHalfSparkly { get; }
+
+    /// <summary><c>toggle_bellsnwhistles</c> (<c>director.js:108-110</c>).</summary>
+    public MenuToggle ToggleBellsNWhistles { get; }
+
+    /// <summary><c>buttons_play</c> (<c>director.js:2066</c>); null until <c>main_in</c>.</summary>
+    public MenuButton? ButtonsPlay { get; private set; }
+
+    /// <summary><c>buttons_login</c> (<c>director.js:2067</c>), the A6 "Set Name"/"Change Name" button; null until <c>main_in</c>.</summary>
+    public MenuButton? ButtonsLogin { get; private set; }
+
+    /// <summary><c>buttons_highscore</c> (<c>director.js:2069</c>), "View Champions"; null until <c>main_in</c>.</summary>
+    public MenuButton? ButtonsHighscore { get; private set; }
+
+    /// <summary><c>buttons_info</c> (<c>director.js:2070</c>), "What is this?", inactive (Q14); null until <c>main_in</c>.</summary>
+    public MenuButton? ButtonsInfo { get; private set; }
+
+    /// <summary><c>buttons_back</c> (<c>director.js:2073</c>); null until <c>main_in</c>.</summary>
+    public MenuButton? ButtonsBack { get; private set; }
+
+    /// <summary><c>titletext</c> (<c>director.js:2080</c>); null until <c>main_in</c>.</summary>
+    public MenuTitleText? TitleText { get; private set; }
+
     /// <summary>
     /// <c>updateCameraBounds</c> (<c>director.js:121-131</c>): the render camera = the focus (<c>graphics.camera_x/y</c>),
     /// then the world bounds from the focus ± the half screen × <c>camera_one_over_zoom</c>. <c>centreScreen</c>
-    /// (<c>:131</c>) is the menus' (T10).
+    /// (<c>:131</c>) is the constant screen centre, which <see cref="MenuFrame"/> uses directly.
     /// </summary>
     public void UpdateCameraBounds(GameCamera camera)
     {
@@ -68,11 +171,11 @@ public sealed class Director
     }
 
     /// <summary>
-    /// <c>update</c> (<c>director.js:138-343</c>), T9 part: the <c>"start"</c> case (<c>:163-170</c>), the menu scroll
-    /// for every state but <c>"game"</c> (<c>:1338-1340</c>) and the stage timer (<c>:1342</c>). Every other state is
-    /// T10's and does nothing here yet.
+    /// <c>update</c> (<c>director.js:138-1343</c>): the menu state's update and draws, the menu scroll for every state but
+    /// <c>"game"</c> (<c>:1338-1340</c>) and the stage timer (<c>:1342</c>). A state change inside a case does not stop
+    /// that case's remaining draws, as in the JS.
     /// </summary>
-    public void Update(PlatformBuilder platforms)
+    public void Update(PlatformBuilder platforms, StepInputState input, StepDrawList draw)
     {
         switch (State)
         {
@@ -85,8 +188,253 @@ public sealed class Director
                 MenuFrameWidth = CoordinateHelper.Width - (2.0 * MainWorld.BgFrameBorderoffset);
                 MenuFrameHeight = CoordinateHelper.Height - (2.0 * MainWorld.BgFrameBorderoffset);
                 break;
+            case "game_in":
+                // :172-174
+                Frame.DrawBgGrayBorders(draw);
+                ChangeStateMenu("game");
+                EffectsController.Trigger(_fx, EffectsPreset.GameStart);
+                OnGameStart?.Invoke();
+                break;
+            case "game":
+                // :177 this.gamelogic.update(): T13.
+                break;
+            case "bg_grayborder_in":
+                // :182-208
+                if (StageTimer >= MainWorld.BgGrayborderTimebeforeentrance)
+                {
+                    _truefrac = (StageTimer - MainWorld.BgGrayborderTimebeforeentrance) / MainWorld.BgGrayborderTimetoenter;
+                    if (_truefrac > 1.0)
+                    {
+                        _truefrac = 1.0;
+                        ChangeStateMenu("bg_frame_in");
+                    }
+
+                    // :189-207 (draw_BgGrayBorders_Frac squares the fraction itself)
+                    Frame.DrawBgGrayBordersFrac(draw, _truefrac);
+                }
+
+                break;
+            case "bg_frame_in":
+                // :217-264
+                Frame.DrawBgGrayBorders(draw);
+                if (StageTimer <= MainWorld.BgFrameStage1time)
+                {
+                    _fraction = StageTimer / MainWorld.BgFrameStage1time;
+                    Frame.DrawFrameIn(draw, _fraction);
+                }
+                else
+                {
+                    if (StageTimer > _totalTime)
+                    {
+                        // :258 `this.stageTime = this.totalTime` writes a misspelt, never-read field: not ported.
+                        ChangeStateMenu("main_in");
+                    }
+
+                    Frame.DrawBgFrameBackground(draw);
+                    _fraction = (StageTimer - MainWorld.BgFrameStage1time) / MainWorld.BgFrameStage2time;
+                    Frame.DrawBgFrameBorder(draw, _fraction);
+                }
+
+                break;
+            case "bg_frame_out":
+                // :267-312
+                Frame.DrawBgGrayBorders(draw);
+                _stageTimerMod = _totalTime - StageTimer;
+                if (_stageTimerMod <= MainWorld.BgFrameStage1time)
+                {
+                    if (_stageTimerMod < 0.0)
+                    {
+                        // :271 `this.stageTime = 0.0` is the same dead typo: not ported.
+                        ChangeStateMenu("game_in");
+                    }
+
+                    // :274-306 is drawFrameIn inlined verbatim.
+                    _fraction = _stageTimerMod / MainWorld.BgFrameStage1time;
+                    Frame.DrawFrameIn(draw, _fraction);
+                }
+                else
+                {
+                    Frame.DrawBgFrameBackground(draw);
+                    _fraction = (_stageTimerMod - MainWorld.BgFrameStage1time) / MainWorld.BgFrameStage2time;
+                    Frame.DrawBgFrameBorder(draw, _fraction);
+                }
+
+                break;
+            case "main_in":
+                // :315-332
+                DrawFrameStatic(draw);
+                _fraction = StageTimer / MainWorld.BgMainIntroTime;
+                if (_fraction > 1.0)
+                {
+                    _fraction = 1.0;
+                    ChangeStateMenu("main");
+                }
+
+                _fraction = MenuFrame.FractionModifier(_fraction);
+                DrawMainMenu(draw, _fraction);
+                CheckAndSetButtons();
+                break;
+            case "main":
+                // :336-345
+                DrawFrameStatic(draw);
+                DrawMainMenu(draw, 1.0);
+                // :347-368. Not ported: buttons_new (A6: the right-hand slot is hidden), buttons_login (the name entry
+                // it leads to is a later ticket; login_in is dropped) and buttons_info (Q14: inactive, info states empty).
+                if (input.LeftReleased && input.MouseOverWindow)
+                {
+                    var gui = input.MouseGui;
+                    if (ButtonsPlay!.CheckCollision(gui.X, gui.Y))
+                    {
+                        ChangeStateMenu("main_out");
+                        _fx.TriggerSimpleScreenSpaceShockWave(ButtonsPlay!.X, ButtonsPlay.Y, MainWorld.ButtonWarpSize,
+                            MainWorld.ButtonWarpTime);
+                    }
+
+                    if (ButtonsHighscore!.CheckCollision(gui.X, gui.Y))
+                    {
+                        ChangeStateMenu("highscore_in");
+                        _fx.TriggerSimpleScreenSpaceShockWave(ButtonsHighscore!.X, ButtonsHighscore.Y,
+                            MainWorld.ButtonWarpSize, MainWorld.ButtonWarpTime);
+                    }
+                }
+
+                break;
+            case "main_out":
+                // :371-388
+                DrawFrameStatic(draw);
+                _fraction = StageTimer / MainWorld.BgMainIntroTime;
+                if (_fraction > 1.0)
+                {
+                    _fraction = 1.0;
+                    ChangeStateMenu("bg_frame_out");
+                }
+
+                _fraction = 1.0 - MenuFrame.FractionModifier(_fraction);
+                DrawMainMenu(draw, _fraction);
+                CheckAndSetButtons();
+                break;
+            case "highscore_in":
+                // :1215-1217
+                DrawFrameStatic(draw);
+                switch (NuStage)
+                {
+                    case 0:
+                        // :1220-1233
+                        _fraction = StageTimer / MainWorld.NuS1Time;
+                        if (_fraction > 1.0)
+                        {
+                            _fraction = 1.0;
+                            NuStage = 1;
+                            StageTimer = 0.0;
+                        }
+
+                        _fraction = MenuFrame.FractionModifier(_fraction);
+                        DrawToggles(draw, 1.0 - _fraction);
+                        DrawMenubuttonsIntro(draw, 1.0 - _fraction);
+                        Logo.DrawMoveToTopLeft(draw, _fraction);
+                        Textbox.MoveToTableDisplay(draw, 0.0);
+                        break;
+                    case 1:
+                        // :1236-1247
+                        _fraction = StageTimer / MainWorld.NuS2Time;
+                        if (_fraction > 1.0)
+                        {
+                            _fraction = 1.0;
+                            NuStage = 2;
+                            StageTimer = 0.0;
+                        }
+
+                        _fraction = MenuFrame.FractionModifier(_fraction);
+                        Logo.DrawMoveToTopLeft(draw, 1.0);
+                        Textbox.MoveToTableDisplay(draw, _fraction);
+                        DrawHighscoreButtons(draw, _fraction);
+                        TitleText!.Draw(draw, _fraction);
+                        break;
+                    case 2:
+                        // :1252-1256
+                        Logo.DrawMoveToTopLeft(draw, 1.0);
+                        Textbox.MoveToTableDisplay(draw, 1.0);
+                        DrawHighscoreButtons(draw, 1.0);
+                        TitleText!.Draw(draw, 1.0);
+                        ChangeStateMenu("highscore");
+                        break;
+                }
+
+                break;
+            case "highscore":
+                // :1261-1267
+                DrawFrameStatic(draw);
+                Logo.DrawMoveToTopLeft(draw, 1.0);
+                Textbox.MoveToTableDisplay(draw, 1.0);
+                DrawHighscoreButtons(draw, 1.0);
+                TitleText!.Draw(draw, 1.0);
+                // :1270-1275 (the wave before the state change, as in the JS)
+                if (input.LeftReleased && input.MouseOverWindow)
+                {
+                    var gui = input.MouseGui;
+                    if (ButtonsBack!.CheckCollision(gui.X, gui.Y))
+                    {
+                        _fx.TriggerSimpleScreenSpaceShockWave(ButtonsBack!.X, ButtonsBack.Y, MainWorld.ButtonWarpSize,
+                            MainWorld.ButtonWarpTime);
+                        ChangeStateMenu("highscore_out");
+                    }
+                }
+
+                break;
+            case "highscore_out":
+                // :1279-1281
+                DrawFrameStatic(draw);
+                switch (NuStage)
+                {
+                    case 2:
+                        // :1287-1296 (the JS draws the frame a second time here; kept)
+                        DrawFrameStatic(draw);
+                        Logo.DrawMoveToTopLeft(draw, 1.0);
+                        Textbox.MoveToTableDisplay(draw, 1.0);
+                        DrawHighscoreButtons(draw, 1.0);
+                        TitleText!.Draw(draw, 1.0);
+                        NuStage = 1;
+                        StageTimer = 0.0;
+                        break;
+                    case 1:
+                        // :1299-1309
+                        _fraction = 1.0 - (StageTimer / MainWorld.NuS2Time);
+                        if (_fraction < 0.0)
+                        {
+                            _fraction = 0.0;
+                            NuStage = 0;
+                            StageTimer = 0.0;
+                        }
+
+                        _fraction = MenuFrame.FractionModifier(_fraction);
+                        Logo.DrawMoveToTopLeft(draw, 1.0);
+                        DrawHighscoreButtons(draw, _fraction);
+                        Textbox.MoveToTableDisplay(draw, _fraction);
+                        TitleText!.Draw(draw, _fraction);
+                        break;
+                    case 0:
+                        // :1313-1325
+                        _fraction = 1.0 - (StageTimer / MainWorld.NuS1Time);
+                        if (_fraction < 0.0)
+                        {
+                            _fraction = 0.0;
+                            ChangeStateMenu("main");
+                            // Q25 (decided): the JS skips checkAndSetButtons on this way back to main (:1316), so a
+                            // name set on the champions screen would not show until the next main_in.
+                            CheckAndSetButtons();
+                        }
+
+                        _fraction = MenuFrame.FractionModifier(_fraction);
+                        DrawToggles(draw, 1.0 - _fraction);
+                        DrawMenubuttonsIntro(draw, 1.0 - _fraction);
+                        Logo.DrawMoveToTopLeft(draw, _fraction);
+                        Textbox.MoveToTableDisplay(draw, 0.0);
+                        break;
+                }
+
+                break;
             default:
-                // :171-1335: the menu and game states (T10, T13).
+                // Not ported: bg_grayborder_out and game_out (empty in the JS), login_*, newuser_*, info_*.
                 break;
         }
 
@@ -117,11 +465,153 @@ public sealed class Director
     }
 
     /// <summary>
-    /// <c>changestate_menu</c> (<c>director.js:1433-1567</c>): only the state change (<c>:1435</c>) for now; the entry
-    /// actions per state are T10's.
+    /// <c>changestate_menu</c> (<c>director.js:1433-1567</c>): sets the state, then its entry action. The corner and
+    /// border geometry of the <c>bg_frame_in</c> entry (<c>:1447-1494</c>) is computed once in <see cref="MenuFrame"/>.
     /// </summary>
     public void ChangeStateMenu(string state)
     {
+        // :1435
         State = state;
+        switch (state)
+        {
+            case "bg_frame_in":
+                // :1445-1446
+                StageTimer = 0.0;
+                _totalTime = MainWorld.BgFrameStage1time + MainWorld.BgFrameStage2time;
+                break;
+            case "bg_frame_out":
+                // :1497
+                StageTimer = 0.0;
+                break;
+            case "main_in":
+                // :1500-1501
+                StageTimer = 0.0;
+                CreateMenuButtons();
+                break;
+            case "main":
+            case "main_out":
+            case "game_in":
+                // :1504, :1507, :1538
+                StageTimer = 0.0;
+                break;
+            case "game":
+                // :1541 this.gamelogic.initialise(): T13.
+                // :1542
+                StageTimer = 0.0;
+                break;
+            case "highscore_in":
+                // :1554-1557
+                StageTimer = 0.0;
+                NuStage = 0;
+                TitleText!.SetText("HIGHSCORE TABLE");
+                Textbox.Text = "";
+                break;
+            case "highscore":
+                // Q13: the JS's "highscores" (:1559-1561) never matched.
+                StageTimer = 0.0;
+                break;
+            case "highscore_out":
+                // Q13: the JS's "highscores_out" (:1562-1565) never matched.
+                StageTimer = 0.0;
+                NuStage = 2;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// <c>create_menu_buttons</c> (<c>director.js:2063-2083</c>). Not built: buttons_new (A6: the right-hand slot is
+    /// hidden), ok/cancel (text entry, later), retry/quittomain (end game, T13/T15). The title text's constructor draws
+    /// from the global stream (<c>menu_titletext.js:46, 30</c>).
+    /// </summary>
+    private void CreateMenuButtons()
+    {
+        // :2064-2065
+        var edge = new Col4(0.7, 0.7, 0.7, 0.7);
+        var txt = new Col4(0.8, 0.8, 0.8, 0.8);
+        // :2066-2073
+        ButtonsPlay = new MenuButton("snappy_38", 38, "Play", 401, 373, 92, 56, 5, edge, txt, false);
+        ButtonsLogin = new MenuButton("snappy_38", 38, "Punch In", 197, 340, 256, 56, 5, edge, txt, true);
+        ButtonsHighscore = new MenuButton("snappy_38", 38, "View Champions", 197, 412, 256, 56, 5, edge, txt, true);
+        // Q14: kept inactive.
+        ButtonsInfo = new MenuButton("snappy_38", 38, "What is this?", 603, 412, 256, 56, 5, edge, txt, false);
+        ButtonsBack = new MenuButton("snappy_38", 38, "Back", 197, 530, 256, 56, 5, edge, txt, true);
+        // :2079-2080
+        TitleText = new MenuTitleText(_random, "snappy_64", 64.0, "TITLE", 250, 60, new Col4(0.9, 0.9, 0.9, 0.9));
+    }
+
+    /// <summary>
+    /// <c>draw_menubuttons_intro</c> (<c>director.js:2085-2102</c>) per A6 (no buttons_new): the four buttons, the two
+    /// white underlines, and the FPS readout (Q21 kept; A8: <see cref="FixedStepClock.Fps"/>, so "60 FPS").
+    /// </summary>
+    private void DrawMenubuttonsIntro(StepDrawList draw, double fraction)
+    {
+        // :2086-2090
+        ButtonsPlay!.DrawIntro(draw, fraction);
+        ButtonsLogin!.DrawIntro(draw, fraction);
+        ButtonsHighscore!.DrawIntro(draw, fraction);
+        ButtonsInfo!.DrawIntro(draw, fraction);
+        // :2092-2099
+        var llen = fraction * 256.0;
+        Underline(draw, 197, 451, llen);
+        Underline(draw, 603, 451, llen);
+        // :2100
+        draw.DrawGuiString(FixedStepClock.Fps + " FPS", "minstrel_36", 36f, 400f, 432f, 0.5f, Justify.Centre,
+            0f, (float)fraction, 0f, (float)fraction);
+    }
+
+    /// <summary><c>draw_highscorebuttons</c> (<c>director.js:2126-2139</c>): Back, its underline and the bar under the title.</summary>
+    private void DrawHighscoreButtons(StepDrawList draw, double fraction)
+    {
+        // :2127
+        ButtonsBack!.DrawIntro(draw, fraction);
+        // :2129-2138
+        var llen = fraction * 256.0;
+        var blen = fraction * 662.0;
+        Underline(draw, 197, 493, llen);
+        Underline(draw, 400, 150, blen);
+    }
+
+    /// <summary>
+    /// <c>checkAndSetButtons</c> (<c>director.js:2161-2172</c>) per A6: Play is always active, and the left button reads
+    /// "Set Name" without a <see cref="PlayerName"/>, "Change Name" with one. No right-hand button to relabel. Q22: the
+    /// shockwave mode is not reset here.
+    /// </summary>
+    private void CheckAndSetButtons()
+    {
+        ButtonsPlay!.Active = true;
+        ButtonsLogin!.Text = string.IsNullOrEmpty(PlayerName) ? "Set Name" : "Change Name";
+    }
+
+    // The gray borders, frame background and full border every menu state draws first (e.g. :315-317, :1215-1217).
+    private void DrawFrameStatic(StepDrawList draw)
+    {
+        Frame.DrawBgGrayBorders(draw);
+        Frame.DrawBgFrameBackground(draw);
+        Frame.DrawBgFrameBorder(draw, 1.0);
+    }
+
+    // :324-331 / :339-345 / :380-387: logo, buttons, text box, then the four toggles.
+    private void DrawMainMenu(StepDrawList draw, double fraction)
+    {
+        Logo.DrawIntro(draw, fraction);
+        DrawMenubuttonsIntro(draw, fraction);
+        Textbox.DrawIntro(draw, fraction);
+        DrawToggles(draw, fraction);
+    }
+
+    private void DrawToggles(StepDrawList draw, double fraction)
+    {
+        ToggleSpeaker.DrawIntro(draw, fraction);
+        ToggleBarebones.DrawIntro(draw, fraction);
+        ToggleHalfSparkly.DrawIntro(draw, fraction);
+        ToggleBellsNWhistles.DrawIntro(draw, fraction);
+    }
+
+    // The 0.9-grey whitepixel bars of :2094-2099 / :2132-2138 (bg_whitebar_thickness high, bg_buttondepth).
+    private static void Underline(StepDrawList draw, double x, double y, double len)
+    {
+        const float c = 0.9f;
+        draw.DrawGui("whitepixel", (float)x, (float)y, (float)len, (float)MainWorld.BgWhitebarThickness, 0f,
+            (float)MainWorld.BgButtondepth, c, c, c, c, 0f, 0f, 1f, 1f);
     }
 }

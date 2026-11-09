@@ -78,7 +78,8 @@ public class SceneManagerTests
     [Fact]
     public void AppScenes_WithoutDebug_GameScreens_ClickToPlayCurrentAtStart()
     {
-        var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
+        // Loaded fonts: the director's text box measures "_" in minstrel_36 when the main screen is built.
+        var sprites = Directors.Measure();
         var list = RunnyApp.CreateScenes(
             sprites, new Effects(), new GameCamera(), new Mulberry32(12345), includeDebugScenes: false);
 
@@ -96,7 +97,7 @@ public class SceneManagerTests
     [Fact]
     public void AppScenes_WithDebug_SmokeIsFirstAndCurrentAtStart()
     {
-        var sprites = new SpriteBatch(new Dictionary<string, BitmapFont>());
+        var sprites = Directors.Measure();
         var list = RunnyApp.CreateScenes(
             sprites, new Effects(), new GameCamera(), new Mulberry32(12345), includeDebugScenes: true);
 

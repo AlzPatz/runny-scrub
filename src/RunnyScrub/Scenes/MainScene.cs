@@ -1,4 +1,5 @@
 using RunnyScrub.Engine;
+using RunnyScrub.Graphics;
 
 namespace RunnyScrub.Scenes;
 
@@ -6,8 +7,8 @@ namespace RunnyScrub.Scenes;
 /// The "main" screen (<c>mainscreen.js</c>): one screen for every menu and the game, with the scrolling world under
 /// all of it: <c>initialise</c> (<c>:153-159</c>) and the update order of <c>:161-188</c> with the world:
 /// <see cref="ScenaryBuilder"/>, <see cref="AdditionalScenary"/>, <see cref="PlatformBuilder"/>,
-/// <see cref="WorldEnvironment"/> and the <see cref="Director"/>'s camera and menu scroll. The director's menus are
-/// not ported yet; the character is a named empty stub in its place in that order.
+/// <see cref="WorldEnvironment"/> and the <see cref="Director"/>'s camera, menu scroll and menu states (T12: the menus
+/// up to Play pressed and the game_in hand-off). The character is a named empty stub in its place in that order.
 /// </summary>
 public sealed class MainScene : IScene
 {
@@ -21,19 +22,23 @@ public sealed class MainScene : IScene
     /// <param name="camera">The render camera (<c>graphics.camera_x/y</c> and zoom).</param>
     /// <param name="random">
     /// The global stream (<c>Math.random</c>); the platform builder draws from it until T13 swaps its stream at
-    /// game_init (A3).
+    /// game_init (A3). The director's title text draws from it too (<c>menu_titletext.js:30, 46</c>).
     /// </param>
-    public MainScene(Effects fx, GameCamera camera, IRandomSource random)
+    /// <param name="measure">Measures text for the director's text box (<c>menu_textbox.js</c>).</param>
+    public MainScene(Effects fx, GameCamera camera, IRandomSource random, SpriteBatch measure)
     {
         _fx = fx;
         _camera = camera;
         // mainscreen.js:63-68 (the character of :67 is a later ticket's)
         World = new MainWorld();
-        Director = new Director();
+        Director = new Director(fx, random, measure);
         Platforms = new PlatformBuilder(World, Director) { Rng = random };
         Scenary = new ScenaryBuilder(Director);
         Additional = new AdditionalScenary(Scenary, Director) { Rng = random };
         Environment = new WorldEnvironment(Director, Platforms, _fx) { Rng = random };
+        // effectscontroller.js:40: Game_Start sets environment.dropletsGenerateWarp = true; the director triggers
+        // Game_Start at game_in (director.js:174) and calls this hook after it.
+        Director.OnGameStart = () => Environment.DropletsGenerateWarp = true;
     }
 
     public string Name => "Main";
@@ -85,7 +90,7 @@ public sealed class MainScene : IScene
                 goto case "run";
             case "run":
                 // :172-173
-                Director.Update(Platforms);
+                Director.Update(Platforms, ctx.Input, ctx.Draw);
                 UpdateCharacter();
                 break;
         }
