@@ -213,7 +213,7 @@ public sealed class RunnyApp : IApplication
     {
         // The render camera as the drawn list's step left it; GUI (screen-space) quads ignore it.
         services.Cameras.SetCamera2DFocusAndZoom(_camera, _loop.Requests.CameraPosition, _loop.Requests.CameraZoom);
-        // The crtlit and pp uniform blocks (std140) from the step's effect state.
+        // The crtlit, pp and combine uniform blocks (std140) from the step's effect state.
         _pipeline.PreDrawing(services, _effects.State);
     }
 

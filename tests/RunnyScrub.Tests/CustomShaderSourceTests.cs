@@ -71,6 +71,9 @@ public class CustomShaderSourceTests
                         case "Pp":
                             structSize = Marshal.SizeOf<PpUniforms>();
                             break;
+                        case "Combine":
+                            structSize = Marshal.SizeOf<CombineUniforms>();
+                            break;
                         default:
                             Assert.Fail($"no struct is known for the data block {d.Name}");
                             return;
@@ -142,6 +145,50 @@ public class CustomShaderSourceTests
         Assert.Equal((float)fx.State.PixellateDivY, u.Params.Z);
         Assert.Equal(0f, u.Params.W);
         Assert.Equal(new System.Numerics.Vector4(1f, 1f, 1f, 1f), u.BaseColour);
+    }
+
+    [Fact]
+    public void CombineBlock_MatchesTheStruct()
+    {
+        Assert.Equal(16, Marshal.SizeOf<CombineUniforms>());
+        Assert.Equal(CombineUniforms.SizeInBytes, Marshal.SizeOf<CombineUniforms>());
+        Assert.Equal(0, Marshal.SizeOf<CombineUniforms>() % 16);
+
+        var text = ReadShader("combine");
+        AssertBlockMatchesStruct<CombineUniforms>(text, "combine", 1);
+
+        Assert.Contains("layout(set = 2, binding = 0) uniform Combine", text);
+        Assert.Contains("Texture_Previous", text);
+        Assert.Contains("vec4(1.05, 0.95, 0.85, 1.0)", text);
+        Assert.Contains("1.0 / 8.0", text);
+        Assert.Contains("neg * current", text);
+        // The eight taps of combine.frag:37-44, in the JS order.
+        var last = -1;
+        foreach (var tap in new[]
+                 {
+                     "old(FTex + divx);", "old(FTex - divx);", "old(FTex + divy);", "old(FTex - divy);",
+                     "old(FTex + divx + divy);", "old(FTex + divx - divy);", "old(FTex - divx + divy);",
+                     "old(FTex - divx - divy);",
+                 })
+        {
+            var at = text.IndexOf(tap, StringComparison.Ordinal);
+            Assert.True(at > last, $"tap {tap} missing or out of order in combine.glsl");
+            last = at;
+        }
+
+        // The T4 stand-in is gone.
+        Assert.DoesNotContain("stand-in", text);
+        Assert.DoesNotContain("0.0 * previous", text);
+
+        // From on a real state: the first combining step has blur 0 (graphics.js:1647-1649), the next the live 0.6.
+        var fx = new Effects();
+        fx.Update();
+        Assert.Equal(new System.Numerics.Vector4(0f, 1f, 0f, 0f), CombineUniforms.From(fx.State).Params);
+        fx.Update();
+        var u = CombineUniforms.From(fx.State);
+        Assert.Equal(0.6f, u.Params.X);
+        Assert.Equal((float)fx.State.CombineBlur, u.Params.X);
+        Assert.Equal(1f, u.Params.Y);
     }
 
     // Every public field of T is a Vector4 and appears in the shader as "vec4 <Name>;" in offset order.

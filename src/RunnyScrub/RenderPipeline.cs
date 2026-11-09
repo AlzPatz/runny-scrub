@@ -117,9 +117,32 @@ public struct PpUniforms
 }
 
 /// <summary>
+/// The combine shader's uniform block <c>Combine</c> (<c>Shaders/combine.glsl</c>): one vec4, std140, 16 bytes. The
+/// formula that reads it is documented once in <see cref="CombineMath"/>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct CombineUniforms
+{
+    /// <summary>The block's size in bytes; <c>CustomShaderSourceTests</c> checks it against Marshal.SizeOf.</summary>
+    public const int SizeInBytes = 16;
+
+    /// <summary>
+    /// (blur = <see cref="RenderState.CombineBlur"/> (<c>graphics.js:1641-1649</c>, clamped and first-frame 0 by
+    /// Effects), tint flag 1 = on (<c>uBlurToggles[1]</c>, <c>effects.js:112</c>), 0, 0).
+    /// </summary>
+    public Vector4 Params;
+
+    /// <summary>The block for the step's <paramref name="s"/>.</summary>
+    public static CombineUniforms From(RenderState s) => new()
+    {
+        Params = new Vector4((float)s.CombineBlur, s.Crt.BlurIsTint ? 1f : 0f, 0f, 0f),
+    };
+}
+
+/// <summary>
 /// The yak2d side of the effects pipeline (effects-fit §2): the eight render targets, the four CustomShader stages
-/// (pp: the ppMax colour effects, transition, base colour and pixellate; combine, swonly: pass-through stand-ins until
-/// T6-T7; crtlit: the real CRT lighting), the unlit MeshRender
+/// (pp: the ppMax colour effects, transition, base colour and pixellate; combine: the real frame-feedback blur, CPU twin
+/// <see cref="CombineMath"/>; swonly: a pass-through stand-in until T7; crtlit: the real CRT lighting), the unlit MeshRender
 /// stage with runny's curved mesh and its Camera3D, and the executor of a <see cref="PassPlan"/>. Lives beside
 /// <see cref="RunnyApp"/>, so <see cref="Yak2DSpriteRenderer"/> stays the only yak2d file in Graphics/.
 /// </summary>
@@ -163,11 +186,20 @@ public sealed class RenderPipeline
         },
     };
 
-    /// <summary>The "combine" stage's inputs: the new frame (ppRT) and the last output (alt[1 − i]).</summary>
-    public static readonly ShaderUniformDescription[] CombineUniforms =
+    /// <summary>
+    /// The "combine" stage's inputs: the new frame (ppRT), the last output (alt[1 − i]) and the
+    /// <see cref="CombineUniforms"/> block.
+    /// </summary>
+    public static readonly ShaderUniformDescription[] CombineUniformDescriptions =
     {
         new ShaderUniformDescription { Name = "Source", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
         new ShaderUniformDescription { Name = "Previous", UniformType = ShaderUniformType.Texture, SizeInBytes = 0 },
+        new ShaderUniformDescription
+        {
+            Name = CombineBlockName,
+            UniformType = ShaderUniformType.Data,
+            SizeInBytes = CombineUniforms.SizeInBytes,
+        },
     };
 
     /// <summary>The "swonly" stage's inputs: the image and the 400×300 gradient buffer.</summary>
@@ -197,7 +229,7 @@ public sealed class RenderPipeline
     public static readonly (string Name, ShaderUniformDescription[] Uniforms)[] Shaders =
     {
         ("pp", PpUniformDescriptions),
-        ("combine", CombineUniforms),
+        ("combine", CombineUniformDescriptions),
         ("swonly", SwOnlyUniforms),
         ("crtlit", CrtLitUniformDescriptions),
     };
@@ -205,6 +237,8 @@ public sealed class RenderPipeline
     private const string CrtLitBlockName = "CrtLit";
 
     private const string PpBlockName = "Pp";
+
+    private const string CombineBlockName = "Combine";
 
     private IRenderTarget _gameRT = null!;
     private IRenderTarget _ppRT = null!;
@@ -307,12 +341,13 @@ public sealed class RenderPipeline
 
     /// <summary>
     /// Sets the crtlit uniform block from the step's CRT parameters and the pp block from the step's colour effects,
-    /// blend and base colour.
+    /// blend and base colour, and the combine block from the step's feedback blur and tint toggle.
     /// </summary>
     public void PreDrawing(IServices services, RenderState state)
     {
         services.Stages.SetCustomShaderUniformValues(_crtLit, CrtLitBlockName, CrtLitUniforms.From(state.Crt));
         services.Stages.SetCustomShaderUniformValues(_pp, PpBlockName, PpUniforms.From(state));
+        services.Stages.SetCustomShaderUniformValues(_combine, CombineBlockName, CombineUniforms.From(state));
     }
 
     /// <summary>Queues every pass of <paramref name="plan"/> in order.</summary>
