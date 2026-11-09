@@ -1,5 +1,6 @@
 using Yak2D;
 using RunnyScrub.Engine;
+using RunnyScrub.Tools;
 
 namespace RunnyScrub.Tests;
 
@@ -32,6 +33,33 @@ public class StartupConfigTests
         }
 
         Assert.Equal(600, total);
+    }
+
+    [Fact]
+    public void Vsync_IsOnInNormalPlay_AndOffWhileCapturing()
+    {
+        var off = RunnyApp.CreateStartupConfig(CaptureSettings.Disabled);
+        var capture = CaptureSettings.Parse(new Dictionary<string, string?> { [CaptureSettings.DirKey] = "/tmp/shots" });
+        Assert.True(capture.Enabled);
+        var on = RunnyApp.CreateStartupConfig(capture);
+
+        Assert.True(off.SyncToVerticalBlank);
+        Assert.False(on.SyncToVerticalBlank);
+        // The parameterless config is normal play.
+        Assert.True(RunnyApp.CreateStartupConfig().SyncToVerticalBlank);
+
+        // Nothing else changes with capture on.
+        Assert.Equal(off.UpdatePeriodType, on.UpdatePeriodType);
+        Assert.Equal(off.FixedOrSmallestUpdateTimeStepInSeconds, on.FixedOrSmallestUpdateTimeStepInSeconds);
+        Assert.Equal(off.ProcessFractionalUpdatesBeforeDraw, on.ProcessFractionalUpdatesBeforeDraw);
+        Assert.Equal(off.RequireAtleastOneUpdatePerDraw, on.RequireAtleastOneUpdatePerDraw);
+        Assert.Equal(off.FpsCalculationUpdatePeriod, on.FpsCalculationUpdatePeriod);
+        Assert.Equal(off.WindowTitle, on.WindowTitle);
+        Assert.Equal(off.WindowWidth, on.WindowWidth);
+        Assert.Equal(off.WindowHeight, on.WindowHeight);
+        Assert.Equal(off.WindowIsResizable, on.WindowIsResizable);
+        Assert.Equal(off.TextureFolderRootName, on.TextureFolderRootName);
+        Assert.Equal(off.FontFolder, on.FontFolder);
     }
 
     [Fact]

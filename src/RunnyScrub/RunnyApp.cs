@@ -65,7 +65,9 @@ public sealed class RunnyApp : IApplication
     // (graphics.js:1855-1869 swaps once per rAF, and the reference steps one rAF per 1/60 s), not per rendered frame.
     private readonly FeedbackClock _feedback = new();
     // GameLoop.Tick counts completed fixed steps; tick N is the state after N steps (tick 60 = one second of logic).
-    private readonly FrameCapture _capture = new(CaptureSettings.FromEnvironment());
+    // Read once: FrameCapture uses it, and Configure uses it to turn vsync off while capturing.
+    private readonly CaptureSettings _captureSettings = CaptureSettings.FromEnvironment();
+    private readonly FrameCapture _capture;
     // OutRT (800x600, Point sampler) is copied nearest-pixel into _prescaled (800N x 600N, Linear sampler), and
     // _prescaled is copied bilinear into the centred 4:3 _letterbox viewport of the window: "sharp bilinear". The
     // sampler used by a Copy is the source's.
@@ -84,10 +86,18 @@ public sealed class RunnyApp : IApplication
     // The original page title (index.html:3).
     public const string WindowTitle = "Runny Scrub";
 
-    public StartupConfig Configure() => CreateStartupConfig();
+    public RunnyApp()
+    {
+        _capture = new FrameCapture(_captureSettings);
+    }
+
+    public StartupConfig Configure() => CreateStartupConfig(_captureSettings);
+
+    // The normal-play config (capture off).
+    public static StartupConfig CreateStartupConfig() => CreateStartupConfig(CaptureSettings.Disabled);
 
     // Static so StartupConfigTests can check it without a window.
-    public static StartupConfig CreateStartupConfig() => new()
+    public static StartupConfig CreateStartupConfig(CaptureSettings capture) => new()
     {
         // Do not remove the update-period settings below. With UpdatePeriodType and
         // FixedOrSmallestUpdateTimeStepInSeconds left at their C# defaults, yak2d calls Update with
@@ -98,7 +108,9 @@ public sealed class RunnyApp : IApplication
         FixedOrSmallestUpdateTimeStepInSeconds = 1f / 60f,
         ProcessFractionalUpdatesBeforeDraw = false,
         RequireAtleastOneUpdatePerDraw = false,
-        SyncToVerticalBlank = true,
+        // Vsync off while capturing: lockstep ties each step to a presented frame, and GNOME throttles the present of
+        // a hidden or occluded window to 1 Hz, so a vsynced capture crawls at 1 step/s. Normal play keeps vsync.
+        SyncToVerticalBlank = !capture.Enabled,
         FpsCalculationUpdatePeriod = 1f,
         WindowTitle = WindowTitle,
         // StartupConfig.WindowWidth/WindowHeight are int.

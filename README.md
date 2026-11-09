@@ -30,7 +30,7 @@ All switches are environment variables, read once at start.
 |---|---|
 | `RUNNY_DEBUG` | Exactly `1`: the debug smoke scene is the start scene, and Tab cycles scenes; the CRT is turned on, so the smoke scene is drawn through the CRT path (curved, lit screen with the GUI text flat on top). Anything else is off. |
 | `RUNNY_SEED` | Decimal uint seed of the global mulberry32 random stream (e.g. `12345`, as the reference frames use). Unset or invalid: seeded from `RandomNumberGenerator`. |
-| `RUNNY_SHOT_DIR` | Frame capture on: writes `<dir>/tick_<N>.png`, the 800×600 frame after N fixed steps. With capture on, the step loop runs at most one fixed step per rendered frame (lockstep), so the frame feedback advances once per step, as in the reference's one-render-per-step schedule. |
+| `RUNNY_SHOT_DIR` | Frame capture on: writes `<dir>/tick_<N>.png`, the 800×600 frame after N fixed steps. With capture on, the step loop runs at most one fixed step per rendered frame (lockstep), so the frame feedback advances once per step, as in the reference's one-render-per-step schedule. Vsync is off while capturing, so a hidden or occluded window (which GNOME throttles to 1 Hz) does not slow capture to one step per second; normal play keeps vsync on. |
 | `RUNNY_SHOT_TICKS` | Comma-separated ticks to capture (bad entries ignored). |
 | `RUNNY_SHOT_EXIT` | `1`: exit after the last listed capture is written. |
 | `RUNNY_AUTOCLICK_TICKS` | Comma-separated ticks on which a left release is reported at the window centre. |
