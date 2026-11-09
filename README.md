@@ -1,7 +1,7 @@
 # Runny Scrub
 
 A port of the browser game at runnyscrub.com (hand-rolled JS/WebGL, kept unmodified in `runnyscrub.com/`) to a C#
-desktop app on [Yak2D](https://www.nuget.org/packages/Yak2D) 1.2.2 with MiniAudioEx audio. Linux only, runs
+desktop app on [Yak2D](https://www.nuget.org/packages/Yak2D) 1.2.3 with MiniAudioEx audio. Linux only, runs
 offline, framework-dependent (.NET 10).
 
 ## Commands

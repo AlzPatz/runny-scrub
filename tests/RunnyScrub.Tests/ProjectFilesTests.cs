@@ -66,7 +66,7 @@ public class ProjectFilesTests
         var app = File.ReadAllText(Path.Combine(root, "src", "RunnyScrub", "RunnyScrub.csproj"));
         foreach (var line in new[]
                  {
-                     "<PackageReference Include=\"Yak2D\" Version=\"1.2.2\" />",
+                     "<PackageReference Include=\"Yak2D\" Version=\"1.2.3\" />",
                      "<PackageReference Include=\"JAJ.Packages.MiniAudioEx\" Version=\"3.3.0\" />",
                      "<PackageReference Include=\"Silk.NET.SDL\" Version=\"2.23.0\" />",
                  })
