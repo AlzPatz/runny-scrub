@@ -100,15 +100,16 @@ public sealed class PlatformSnapshot
     public void Restore(PlatformBuilder platforms, Director director)
     {
         // A JSON "slots": null deserialises to null despite the annotation.
-        var count = Slots?.Count ?? 0;
-        if (count != MainWorld.PlatformMaxNumber)
+        var slots = Slots;
+        var count = slots?.Count ?? 0;
+        if (slots is null || count != MainWorld.PlatformMaxNumber)
         {
             throw new FormatException($"platformSnapshot: {count} slots, expected {MainWorld.PlatformMaxNumber}");
         }
 
         for (var i = 0; i < MainWorld.PlatformMaxNumber; i++)
         {
-            var slot = Slots[i];
+            var slot = slots[i];
             platforms.PlatformActive[i] = slot.Active;
             platforms.PlatformLeft[i] = slot.Left;
             platforms.PlatformRight[i] = slot.Right;
