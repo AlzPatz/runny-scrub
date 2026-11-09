@@ -8,7 +8,8 @@
 layout(set = 0, binding = 0) uniform sampler Sampler_Source;
 layout(set = 0, binding = 1) uniform texture2D Texture_Source;
 
-// The GAMEONLY shockwave gradient (ppMax.frag:21, 83-87). A white 1x1 while idle; T7 binds swGradRT.
+// The GAMEONLY shockwave gradient (ppMax.frag:21, 83-87): the 400x300 swGradRT while a GAMEONLY wave is live, a white
+// 1x1 otherwise.
 layout(set = 1, binding = 0) uniform sampler Sampler_Wave;
 layout(set = 1, binding = 1) uniform texture2D Texture_Wave;
 
@@ -72,11 +73,13 @@ void main()
 {
     vec2 uv = FTex;
 
-    // GAMEONLY shockwave (ppMax.frag:83-87). y negated for the top-down FTex (effects-fit section 1). Params.w stays 0 until
-    // T7 binds swGradRT and checks the sign against frames.
+    // GAMEONLY shockwave (ppMax.frag:83-87), Params.w = uShockWave (ppMax.frag:52), 1 while a GAMEONLY wave is live.
+    // y negated for the top-down FTex (effects-fit section 1). CPU twin: RunnyScrub.Graphics.ShockwaveMath. The
+    // displaced uv is clamped inside shade, after the pixellate snap.
     if (Params.w > 0.5)
     {
-        vec2 clamped = clamp(FTex, vec2(0.5 / 800.0, 0.5 / 600.0), vec2(1.0 - 0.5 / 800.0, 1.0 - 0.5 / 600.0));
+        // The gradient buffer is 400x300: clamped with its own half texel.
+        vec2 clamped = clamp(FTex, vec2(0.5 / 400.0, 0.5 / 300.0), vec2(1.0 - 0.5 / 400.0, 1.0 - 0.5 / 300.0));
         vec2 d = texture(sampler2D(Texture_Wave, Sampler_Wave), clamped).bg;
         uv.x += ((d.x * 2.0) - 1.0) * 0.01;
         uv.y -= ((d.y * 2.0) - 1.0) * 0.01;

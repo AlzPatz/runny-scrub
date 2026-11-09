@@ -1,9 +1,8 @@
 #version 450
 
-// "swonly" stand-in (T4): outputs Source only. The ALL-mode shockwave displacement of shockwaveonly.frag
-// (uv += (gradient.bg * 2 - 1) * 0.01, y negated for the top-down FTex) is T7. Gradient is the 400x300 swGradRT.
-// Bindings as the yak2d CustomShader sample: texture description n is set n, sampler at binding 0, texture at
-// binding 1.
+// "swonly": shockwaveonly.frag:13-17, the ALL-mode shockwave over CRT + GUI. CPU twin: RunnyScrub.Graphics.ShockwaveMath.
+// Gradient is the 400x300 swGradRT (grey .5 = no shift). Bindings as the yak2d CustomShader sample: texture
+// description n is set n, sampler at binding 0, texture at binding 1.
 
 layout(set = 0, binding = 0) uniform sampler Sampler_Source;
 layout(set = 0, binding = 1) uniform texture2D Texture_Source;
@@ -16,12 +15,14 @@ layout(location = 0) out vec4 fragColor;
 
 void main()
 {
-    // yak2d binds CustomShader inputs with a Wrap sampler only; the JS buffers are CLAMP_TO_EDGE.
-    vec2 uv = clamp(FTex, vec2(0.5 / 800.0, 0.5 / 600.0), vec2(1.0 - 0.5 / 800.0, 1.0 - 0.5 / 600.0));
-    // The gradient buffer is 400x300: clamped with its own size.
+    // The 400x300 gradient buffer, clamped with its own half texel (yak2d binds a Wrap sampler; the JS is CLAMP_TO_EDGE).
     vec2 gradUv = clamp(FTex, vec2(0.5 / 400.0, 0.5 / 300.0), vec2(1.0 - 0.5 / 400.0, 1.0 - 0.5 / 300.0));
-    vec4 source = texture(sampler2D(Texture_Source, Sampler_Source), uv);
-    // Sampled with weight 0 so the Gradient binding stays in use until T7 brings the displacement.
-    vec4 gradient = texture(sampler2D(Texture_Gradient, Sampler_Gradient), gradUv);
-    fragColor = source + (0.0 * gradient);
+    vec2 d = texture(sampler2D(Texture_Gradient, Sampler_Gradient), gradUv).bg;
+    vec2 uv = FTex;
+    uv.x += ((d.x * 2.0) - 1.0) * 0.01;
+    // y negated: the JS adds in GL's bottom-up texture space, FTex is top-down.
+    uv.y -= ((d.y * 2.0) - 1.0) * 0.01;
+    // +-0.01 is 8 px past the edge with the Wrap sampler: clamp the displaced uv with the 800x600 half texel.
+    uv = clamp(uv, vec2(0.5 / 800.0, 0.5 / 600.0), vec2(1.0 - 0.5 / 800.0, 1.0 - 0.5 / 600.0));
+    fragColor = texture(sampler2D(Texture_Source, Sampler_Source), uv);
 }

@@ -10,7 +10,9 @@ namespace RunnyScrub;
 /// <summary>
 /// The yak2d application shell: a fixed 800×600 window titled "Runny Scrub" (scaling, resizing and fullscreen come in
 /// T17), a fixed 60 Hz logic step in the original update order (<see cref="GameLoop"/>), the last step's
-/// draw list redrawn every frame. World sprites and GUI sprites go to two draw stages. Every frame the
+/// draw list redrawn every frame. World sprites and GUI sprites go to two draw stages; the live shockwaves'
+/// gradient quads (<see cref="ShockwaveQuads"/>) go to a third, alpha-blended stage drawn into the gradient buffer.
+/// Every frame the
 /// <see cref="PassPlanner"/> lists the effects passes for the step's <see cref="RenderState"/> and the
 /// <see cref="RenderPipeline"/> runs them: the world into gameRT (cleared black), then pp, the frame-feedback combine (ping-pong
 /// alt[0]/alt[1]), the CRT (crtlit then the curved mesh) when it is on, and the GUI drawn last over the CRT output
@@ -40,9 +42,13 @@ public sealed class RunnyApp : IApplication
     // World sprites and GUI sprites: separate stages, because they go to different targets (effects-fit §1).
     private IDrawStage _worldStage = null!;
     private IDrawStage _guiStage = null!;
+    // swDraw: the shockwave gradient quads, drawn into swGradRT (graphics.js:1381-1415).
+    private IDrawStage _swStage = null!;
     private ICamera2D _camera = null!;
     private IReadOnlyDictionary<string, BitmapFont> _fonts = null!;
     private SpriteBatch _sprites = null!;
+    // A second batch, so the wave quads flush separately from the world/GUI quads.
+    private SpriteBatch _waveSprites = null!;
     private Yak2DSpriteRenderer _renderer = null!;
     // The effects pipeline's targets and stages; its OutRT is the 800x600 frame capture reads and the window gets.
     private readonly RenderPipeline _pipeline = new();
@@ -96,6 +102,7 @@ public sealed class RunnyApp : IApplication
 
         _fonts = GameFonts.Load(AppContext.BaseDirectory);
         _sprites = new SpriteBatch(_fonts);
+        _waveSprites = new SpriteBatch(_fonts);
 
         // Seeded before any scene exists, so RUNNY_SEED=12345 matches the reference stream from the first step.
         _random = new Mulberry32(SeedSettings.FromEnvironment().Seed ?? SeedSettings.RandomSeed());
@@ -175,6 +182,8 @@ public sealed class RunnyApp : IApplication
         _renderer.LoadTextures(services.Surfaces, TextureFolderRoot);
         _worldStage = services.Stages.CreateDrawStage();
         _guiStage = services.Stages.CreateDrawStage();
+        // swDraw: the shockwave gradient quads (graphics.js:1381-1415); Alpha = the JS SRC_ALPHA/ONE_MINUS_SRC_ALPHA.
+        _swStage = services.Stages.CreateDrawStage(true, BlendState.Alpha);
         // Virtual resolution 800x600, zoom 1: yak2d world/screen then matches the game's world pixels.
         _camera = services.Cameras.CreateCamera2D((uint)CoordinateHelper.Width, (uint)CoordinateHelper.Height, 1f);
         // Targets, shader stages, the CRT mesh and its camera, once; the shadow mask and the white 1×1 (pp's idle wave
@@ -231,6 +240,12 @@ public sealed class RunnyApp : IApplication
         // The scene's sprite and text requests, sorted and given unique depths, go out after it has drawn: world
         // quads to the world stage, GUI quads to the GUI stage.
         _renderer.Submit(drawing, _worldStage, _guiStage, _sprites.Flush());
+
+        // The live waves of the drawn step, converted with that step's camera (screen-space waves:
+        // graphics.js:2099-2108). Every wave quad is World-space, so all of them go to the swDraw stage.
+        _waveSprites.SetCamera(_loop.Requests.CameraPosition, _loop.Requests.CameraZoom);
+        ShockwaveQuads.Record(_effects.State, _waveSprites);
+        _renderer.Submit(drawing, _swStage, _guiStage, _waveSprites.Flush());
     }
 
     public void Rendering(IRenderQueue queue, IRenderTarget windowRenderTarget)
@@ -238,7 +253,7 @@ public sealed class RunnyApp : IApplication
         // The passes of graphics.js:1103-1329 for the drawn step's effect state: world → gameRT, pp, combine, CRT, and
         // the GUI last over the effects (renderGUIOverEffects is true in every state).
         var plan = PassPlanner.Plan(_effects.State, _ping);
-        _pipeline.Render(queue, plan, _worldStage, _guiStage, _camera);
+        _pipeline.Render(queue, plan, _worldStage, _guiStage, _swStage, _camera);
         // graphics.js:1855-1869: the ping-pong index flips per rendered frame, only when combine ran.
         _ping = plan.NextPing;
         // Capture reads the 800x600 outRT before the window copy.

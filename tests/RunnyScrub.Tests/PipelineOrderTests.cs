@@ -159,6 +159,57 @@ public class PipelineOrderTests
     }
 
     [Fact]
+    public void GradientPass_OnlyWhileAWaveIsLive()
+    {
+        // A button press (director.js:350-366) on the main screen: 400 px over 0.5 s, stepped to expiry. The slot
+        // expires on the step whose float count first exceeds 0.5 (effects.js:447).
+        var fx = new Effects();
+        EffectsController.Trigger(fx, EffectsPreset.MainScreenStart);
+        fx.TriggerSimpleScreenSpaceShockWave(400, 300, 400.0, 0.5);
+
+        var liveSteps = 0;
+        var expired = false;
+        for (var step = 0; step < 40; step++)
+        {
+            fx.Update();
+            var passes = Passes(fx.State);
+            if (fx.State.Waves.Count > 0)
+            {
+                Assert.False(expired, "a wave came back after expiring");
+                Assert.True(PassPlanner.WavesLive(fx.State));
+                Assert.IsType<RenderPass.ClearGradient>(passes[0]);
+                Assert.Single(passes, p => p is RenderPass.ClearGradient);
+                liveSteps++;
+            }
+            else
+            {
+                expired = true;
+                Assert.False(PassPlanner.WavesLive(fx.State));
+                Assert.DoesNotContain(passes, p => p is RenderPass.ClearGradient);
+                Assert.DoesNotContain(passes, p => p is RenderPass.ShockwaveOnly);
+            }
+        }
+
+        Assert.True(expired, "the 0.5 s wave did not expire within 40 steps");
+        // 29 steps of 1/60 are < 0.5 s whatever the float rounding; whether step 30 still counts depends on it.
+        Assert.True(liveSteps >= 29, $"the 0.5 s wave lived only {liveSteps} steps");
+
+        // Shockwaves switched off with a slot still live: no gradient pass (graphics.js:1107).
+        var off = new Effects();
+        EffectsController.Trigger(off, EffectsPreset.MainScreenStart);
+        off.TriggerSimpleScreenSpaceShockWave(400, 300, 400.0, 0.5);
+        off.Update();
+        off.SetShockWaveActive(false);
+        off.Update();
+        Assert.False(off.State.ShockwaveOn);
+        Assert.NotEmpty(off.State.Waves);
+        Assert.False(PassPlanner.WavesLive(off.State));
+        var offPasses = Passes(off.State);
+        Assert.DoesNotContain(offPasses, p => p is RenderPass.ClearGradient);
+        Assert.Contains(new RenderPass.PostProcess(false), offPasses);
+    }
+
+    [Fact]
     public void EveryPlan_DrawsTheGuiOnceAfterTheCrt_OnlyShockwaveOnlyFollows()
     {
         var states = new[] { Splash(false), Splash(true), Main(false), Main(true), Game(false), Game(true) };

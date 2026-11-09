@@ -191,6 +191,60 @@ public class CustomShaderSourceTests
         Assert.Equal(1f, u.Params.Y);
     }
 
+    [Fact]
+    public void SwOnly_IsTheRealDisplacement()
+    {
+        var sw = ReadShader("swonly");
+        // shockwaveonly.frag:13-17: .bg of the gradient, ±0.01, y negated for the top-down FTex.
+        Assert.Contains(").bg", sw);
+        Assert.Contains("* 0.01", sw);
+        Assert.Contains("uv.x +=", sw);
+        Assert.Contains("uv.y -=", sw);
+        // The 400x300 gradient is clamped with its own half texel, the displaced uv with the 800x600 one.
+        Assert.Contains("vec2(0.5 / 400.0, 0.5 / 300.0)", sw);
+        Assert.Contains("uv = clamp(uv, vec2(0.5 / 800.0, 0.5 / 600.0)", sw);
+        Assert.Contains("texture(sampler2D(Texture_Source, Sampler_Source), uv)", sw);
+        // The T4 stand-in is gone.
+        Assert.DoesNotContain("stand-in", sw);
+        Assert.DoesNotContain("0.0 * gradient", sw);
+
+        var pp = ReadShader("pp");
+        Assert.Contains("uv.y -=", pp);
+        Assert.Contains("vec2(0.5 / 400.0, 0.5 / 300.0)", pp);
+    }
+
+    [Fact]
+    public void PpBlock_WaveFlag_FollowsGameOnlyLiveWaves()
+    {
+        // Game (GAMEONLY) with a rain-drop wave (environment.js:627): uShockWave on.
+        var game = new Effects();
+        EffectsController.Trigger(game, EffectsPreset.MainScreenStart);
+        EffectsController.Trigger(game, EffectsPreset.GameStart);
+        game.TriggerRainDropShockWave(100, -50, 20.0, 60.0, 0.4);
+        game.Update();
+        Assert.Equal(ShockwaveMode.GameOnly, game.State.Mode);
+        Assert.True(PassPlanner.GameOnlyWave(game.State));
+        Assert.Equal(1f, PpUniforms.From(game.State).Params.W);
+
+        // Game without a wave: off.
+        var idle = new Effects();
+        EffectsController.Trigger(idle, EffectsPreset.MainScreenStart);
+        EffectsController.Trigger(idle, EffectsPreset.GameStart);
+        idle.Update();
+        Assert.False(PassPlanner.GameOnlyWave(idle.State));
+        Assert.Equal(0f, PpUniforms.From(idle.State).Params.W);
+
+        // Main (ALL) with a button wave: the wave goes to swonly, not pp.
+        var main = new Effects();
+        EffectsController.Trigger(main, EffectsPreset.MainScreenStart);
+        main.TriggerSimpleScreenSpaceShockWave(400, 300, 400.0, 0.5);
+        main.Update();
+        Assert.Equal(ShockwaveMode.All, main.State.Mode);
+        Assert.True(PassPlanner.WavesLive(main.State));
+        Assert.False(PassPlanner.GameOnlyWave(main.State));
+        Assert.Equal(0f, PpUniforms.From(main.State).Params.W);
+    }
+
     // Every public field of T is a Vector4 and appears in the shader as "vec4 <Name>;" in offset order.
     private static void AssertBlockMatchesStruct<T>(string text, string shader, int fieldCount)
         where T : struct

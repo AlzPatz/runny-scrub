@@ -33,7 +33,10 @@ public enum PassTarget
 /// <summary>One pass of the effects pipeline, as <see cref="PassPlanner.Plan"/> lists them.</summary>
 public abstract record RenderPass
 {
-    /// <summary>Clear the shockwave gradient buffer to (.5, .5, .5, 1) (<c>graphics.js:1381-1415</c>; the wave quads are T7).</summary>
+    /// <summary>
+    /// Clear the shockwave gradient buffer to (.5, .5, .5, 1) and draw the live wave quads (swDraw,
+    /// <see cref="ShockwaveQuads"/>) into it with the world camera (<c>graphics.js:1381-1415</c>).
+    /// </summary>
     public sealed record ClearGradient : RenderPass;
 
     /// <summary>Clear gameRT to black (<c>graphics.js:130</c>) and draw the world stage into it.</summary>
@@ -95,7 +98,7 @@ public static class PassPlanner
                 "renderGUIOverEffects == false is not ported (graphics.js:1184-1192, 1297-1304, 1317-1319)");
         }
 
-        var waves = s.ShockwaveOn && s.Waves.Count > 0;
+        var waves = WavesLive(s);
         var allWave = waves && s.Mode == ShockwaveMode.All;
         var passes = new List<RenderPass>();
 
@@ -105,7 +108,7 @@ public static class PassPlanner
         }
 
         passes.Add(new RenderPass.World());
-        passes.Add(new RenderPass.PostProcess(waves && s.Mode == ShockwaveMode.GameOnly));
+        passes.Add(new RenderPass.PostProcess(GameOnlyWave(s)));
 
         var src = PassTarget.PpRT;
         if (s.CombineOn)
@@ -143,6 +146,15 @@ public static class PassPlanner
         var nextPing = s.CombineOn ? 1 - ping : ping;
         return new PassPlan(passes, nextPing);
     }
+
+    /// <summary>
+    /// <c>graphics.js:1107</c>: shockwaves are live when they are on and at least one slot is live. The planner, the
+    /// pp uniforms and <see cref="ShockwaveQuads"/> share this predicate.
+    /// </summary>
+    public static bool WavesLive(RenderState s) => s.ShockwaveOn && s.Waves.Count > 0;
+
+    /// <summary>The GAMEONLY wave is applied inside pp (<c>ppMax.frag:83-87</c>): live waves in GameOnly mode.</summary>
+    public static bool GameOnlyWave(RenderState s) => WavesLive(s) && s.Mode == ShockwaveMode.GameOnly;
 
     private static PassTarget Alt(int index) => index == 0 ? PassTarget.Alt0 : PassTarget.Alt1;
 }

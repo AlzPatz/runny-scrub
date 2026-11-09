@@ -97,7 +97,10 @@ public struct PpUniforms
     /// <summary><c>uEffectsNext</c> (NEG, GRAY, COL, PIX), as <see cref="EffectsCurrent"/>.</summary>
     public Vector4 EffectsNext;
 
-    /// <summary>(blend, pixellate divisions X, pixellate divisions Y, GAMEONLY wave flag: 1 = on).</summary>
+    /// <summary>
+    /// (blend, pixellate divisions X, pixellate divisions Y, <c>uShockWave</c>: 1 = a GAMEONLY wave is live,
+    /// <see cref="PassPlanner.GameOnlyWave"/>).
+    /// </summary>
     public Vector4 Params;
 
     /// <summary>The block for the step's <paramref name="s"/>; nothing is clamped.</summary>
@@ -109,8 +112,9 @@ public struct PpUniforms
         MixColourNext = ToVector(s.Target.MixColour),
         EffectsCurrent = ToVector(s.Current.Effects),
         EffectsNext = ToVector(s.Target.Effects),
-        // T7 sets .W from the PostProcess pass's WithWave.
-        Params = new Vector4((float)s.Blend, (float)s.PixellateDivX, (float)s.PixellateDivY, 0f),
+        // .W is uShockWave (ppMax.frag:52): 1 exactly when a GAMEONLY wave is live, as the PostProcess pass's WithWave.
+        Params = new Vector4(
+            (float)s.Blend, (float)s.PixellateDivX, (float)s.PixellateDivY, PassPlanner.GameOnlyWave(s) ? 1f : 0f),
     };
 
     private static Vector4 ToVector(double[] v) => new((float)v[0], (float)v[1], (float)v[2], (float)v[3]);
@@ -142,7 +146,7 @@ public struct CombineUniforms
 /// <summary>
 /// The yak2d side of the effects pipeline (effects-fit §2): the eight render targets, the four CustomShader stages
 /// (pp: the ppMax colour effects, transition, base colour and pixellate; combine: the real frame-feedback blur, CPU twin
-/// <see cref="CombineMath"/>; swonly: a pass-through stand-in until T7; crtlit: the real CRT lighting), the unlit MeshRender
+/// <see cref="CombineMath"/>; swonly: the real ALL-mode shockwave displacement, CPU twin <see cref="ShockwaveMath"/>; crtlit: the real CRT lighting), the unlit MeshRender
 /// stage with runny's curved mesh and its Camera3D, and the executor of a <see cref="PassPlan"/>. Lives beside
 /// <see cref="RunnyApp"/>, so <see cref="Yak2DSpriteRenderer"/> stays the only yak2d file in Graphics/.
 /// </summary>
@@ -171,7 +175,8 @@ public sealed class RenderPipeline
     private static readonly Colour GradientGrey = new(0.5f, 0.5f, 0.5f, 1f);
 
     /// <summary>
-    /// The "pp" stage's inputs: gameRT, the GAMEONLY wave gradient (a white 1×1 while idle; swGradRT with T7) and the
+    /// The "pp" stage's inputs: gameRT, the GAMEONLY wave gradient (swGradRT while a GAMEONLY wave is live, a white 1×1
+    /// otherwise) and the
     /// <see cref="PpUniforms"/> block.
     /// </summary>
     public static readonly ShaderUniformDescription[] PpUniformDescriptions =
@@ -350,16 +355,23 @@ public sealed class RenderPipeline
         services.Stages.SetCustomShaderUniformValues(_combine, CombineBlockName, CombineUniforms.From(state));
     }
 
-    /// <summary>Queues every pass of <paramref name="plan"/> in order.</summary>
-    public void Render(IRenderQueue q, PassPlan plan, IDrawStage world, IDrawStage gui, ICamera2D camera)
+    /// <summary>
+    /// Queues every pass of <paramref name="plan"/> in order. <paramref name="waves"/> is the swDraw stage holding the
+    /// <see cref="ShockwaveQuads"/>, drawn with the same world <paramref name="camera"/> as the world pass.
+    /// </summary>
+    public void Render(
+        IRenderQueue q, PassPlan plan, IDrawStage world, IDrawStage gui, IDrawStage waves, ICamera2D camera)
     {
         foreach (var pass in plan.Passes)
         {
             switch (pass)
             {
                 case RenderPass.ClearGradient _:
-                    // The wave quads (swDraw) come with T7.
+                    // graphics.js:1381-1415: grey .5, then the wave quads under the world camera (zoom included) into
+                    // the 400×300 buffer.
                     q.ClearColour(_swGradRT, GradientGrey);
+                    q.ClearDepth(_swGradRT);
+                    q.Draw(waves, camera, _swGradRT);
                     break;
                 case RenderPass.World _:
                     // graphics.js:130: OFF1 cleared black, a = 1.
@@ -367,9 +379,10 @@ public sealed class RenderPipeline
                     q.ClearDepth(_gameRT);
                     q.Draw(world, camera, _gameRT);
                     break;
-                case RenderPass.PostProcess _:
-                    // The white 1×1 is the idle wave input. T7: bind _swGradRT and set Params.w when WithWave.
-                    q.CustomShader(_pp, _gameRT, _whitePixel, null, null, _ppRT);
+                case RenderPass.PostProcess pp:
+                    // ppMax.frag:83-87: the gradient while a GAMEONLY wave is live (Params.w = 1); the white 1×1 stays
+                    // the idle input (Params.w = 0 then).
+                    q.CustomShader(_pp, _gameRT, pp.WithWave ? _swGradRT : _whitePixel, null, null, _ppRT);
                     break;
                 case RenderPass.Combine combine:
                     q.CustomShader(_combine, _ppRT, Resolve(combine.Read), null, null, Resolve(combine.Write));
