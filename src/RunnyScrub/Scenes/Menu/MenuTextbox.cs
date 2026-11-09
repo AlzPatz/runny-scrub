@@ -69,8 +69,20 @@ public sealed class MenuTextbox
     /// <summary>The typed text (<c>txt</c>); the director sets it.</summary>
     public string Text { get; set; } = "";
 
-    /// <summary><c>col_txt</c>: stored by the JS, never read by its draws.</summary>
+    /// <summary><c>col_txt</c>: stored by the JS, never read by its draws; the end table's text colour (A9).</summary>
     public Col4 ColTxt { get; }
+
+    /// <summary>The table box's centre x (<c>tableDisplayX</c>, <c>menu_textbox.js</c>).</summary>
+    public double TableDisplayX => _tableDisplayX;
+
+    /// <summary>The table box's centre y (<c>tableDisplayY</c>).</summary>
+    public double TableDisplayY => _tableDisplayY;
+
+    /// <summary>The table box's width (<c>tableDisplayW</c>).</summary>
+    public double TableDisplayW => _tableDisplayW;
+
+    /// <summary>The table box's height (<c>tableDisplayH</c>).</summary>
+    public double TableDisplayH => _tableDisplayH;
 
     /// <summary>
     /// <c>draw_text_input</c> (<c>menu_textbox.js:43-64</c>): the text centred at (x, y − size/2) with a flicker of

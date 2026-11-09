@@ -10,7 +10,8 @@ namespace RunnyScrub.Scenes;
 /// <c>update</c> (<c>:162-1335</c>) with the entry actions of <c>changestate_menu</c> (<c>:1433-1567</c>) up to Play
 /// pressed and the <c>game_in</c> hand-off (T12): <c>start → bg_grayborder_in → bg_frame_in → main_in → main</c>,
 /// <c>main → main_out → bg_frame_out → game_in → game</c> (the <c>game</c> state runs <see cref="GameLogic"/>, T13), and the View Champions shell
-/// <c>highscore_in/highscore/highscore_out</c>. Not ported: login_*, newuser_* (no logins; Q12 goes with them), info_*
+/// <c>highscore_in/highscore/highscore_out</c>, and the end screen's draws and Re-Try/Quit input the game logic calls
+/// (<c>:1394-1431</c>, T14). Not ported: login_*, newuser_* (no logins; Q12 goes with them), info_*
 /// (Q14, unreachable), bg_grayborder_out and game_out (empty in the JS). The <c>main</c> values it reads are
 /// <see cref="MainWorld"/>'s constants; <c>main.nu_stage</c> is <see cref="NuStage"/> here (only the director reads it).
 /// </summary>
@@ -153,6 +154,12 @@ public sealed class Director
 
     /// <summary><c>buttons_back</c> (<c>director.js:2073</c>); null until <c>main_in</c>.</summary>
     public MenuButton? ButtonsBack { get; private set; }
+
+    /// <summary><c>buttons_retry</c> (<c>director.js:2075</c>), "Re-Try" on the end screen; null until <c>main_in</c>.</summary>
+    public MenuButton? ButtonsRetry { get; private set; }
+
+    /// <summary><c>buttons_quittomain</c> (<c>director.js:2076</c>), "Quit" on the end screen; null until <c>main_in</c>.</summary>
+    public MenuButton? ButtonsQuittomain { get; private set; }
 
     /// <summary><c>titletext</c> (<c>director.js:2080</c>); null until <c>main_in</c>.</summary>
     public MenuTitleText? TitleText { get; private set; }
@@ -477,6 +484,63 @@ public sealed class Director
     }
 
     /// <summary>
+    /// <c>draw_EndGame_HighScoreTableAndButtonIntro</c> (<c>director.js:1394-1409</c>): the table box grown from
+    /// nothing, the title, the logo appearing top left, Re-Try and Quit, and the 662 px bar under the title.
+    /// </summary>
+    public void DrawEndGameHighScoreTableAndButtonIntro(StepDrawList draw, double fraction)
+    {
+        Textbox.DrawEndGameHighscoreBoxFromNothing(draw, fraction);
+        TitleText!.Draw(draw, fraction);
+        Logo.DrawAppearInTopLeft(draw, fraction);
+        ButtonsRetry!.DrawIntro(draw, fraction);
+        ButtonsQuittomain!.DrawIntro(draw, fraction);
+        // :1402-1407 white bar under title
+        Underline(draw, 400, 150, fraction * 662.0);
+    }
+
+    /// <summary><c>draw_EndGame_HighScoreContentIntro</c> (<c>director.js:1411-1413</c>): the full box (the fraction is unused).</summary>
+    public void DrawEndGameHighScoreContentIntro(StepDrawList draw, double fraction)
+    {
+        Textbox.DrawEndGameHighscoreBoxFromNothing(draw, 1.0);
+    }
+
+    /// <summary>
+    /// <c>draw_EndGame_HighScoreTableContent</c> (<c>director.js:1415-1417</c>, empty in the JS: "Nothing for now"). A9:
+    /// the run score, the personal best and the top entries inside the table box (<see cref="EndGameTable.Draw"/>).
+    /// </summary>
+    public void DrawEndGameHighScoreTableContent(StepDrawList draw, double fraction, EndGameTable table)
+    {
+        EndGameTable.Draw(draw, fraction, Textbox, table);
+    }
+
+    /// <summary>
+    /// <c>input_endgamebuttons</c> (<c>director.js:1419-1431</c>): on a left release over the window, 1 for Re-Try, 2
+    /// for Quit (each with the button's shockwave), else 0.
+    /// </summary>
+    public int InputEndgameButtons(StepInputState input)
+    {
+        if (input.LeftReleased && input.MouseOverWindow)
+        {
+            var gui = input.MouseGui;
+            if (ButtonsRetry!.CheckCollision(gui.X, gui.Y))
+            {
+                _fx.TriggerSimpleScreenSpaceShockWave(ButtonsRetry.X, ButtonsRetry.Y, MainWorld.ButtonWarpSize,
+                    MainWorld.ButtonWarpTime);
+                return 1;
+            }
+
+            if (ButtonsQuittomain!.CheckCollision(gui.X, gui.Y))
+            {
+                _fx.TriggerSimpleScreenSpaceShockWave(ButtonsQuittomain.X, ButtonsQuittomain.Y,
+                    MainWorld.ButtonWarpSize, MainWorld.ButtonWarpTime);
+                return 2;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>
     /// <c>changestate_menu</c> (<c>director.js:1433-1567</c>): sets the state, then its entry action. The corner and
     /// border geometry of the <c>bg_frame_in</c> entry (<c>:1447-1494</c>) is computed once in <see cref="MenuFrame"/>.
     /// </summary>
@@ -532,9 +596,9 @@ public sealed class Director
     }
 
     /// <summary>
-    /// <c>create_menu_buttons</c> (<c>director.js:2063-2083</c>). Not built: buttons_new (A6: the right-hand slot is
-    /// hidden), ok/cancel (text entry, later), retry/quittomain (end game, T13/T15). The title text's constructor draws
-    /// from the global stream (<c>menu_titletext.js:46, 30</c>).
+    /// <c>create_menu_buttons</c> (<c>director.js:2063-2083</c>), with the end screen's Re-Try and Quit
+    /// (<c>:2075-2076</c>). Not built: buttons_new (A6: the right-hand slot is hidden) and ok/cancel (text entry,
+    /// later). The title text's constructor draws from the global stream (<c>menu_titletext.js:46, 30</c>).
     /// </summary>
     private void CreateMenuButtons()
     {
@@ -548,6 +612,9 @@ public sealed class Director
         // Q14: kept inactive.
         ButtonsInfo = new MenuButton("snappy_38", 38, "What is this?", 603, 412, 256, 56, 5, edge, txt, false);
         ButtonsBack = new MenuButton("snappy_38", 38, "Back", 197, 530, 256, 56, 5, edge, txt, true);
+        // :2075-2076
+        ButtonsRetry = new MenuButton("snappy_38", 38, "Re-Try", 197, 458, 256, 56, 5, edge, txt, true);
+        ButtonsQuittomain = new MenuButton("snappy_38", 38, "Quit", 197, 530, 256, 56, 5, edge, txt, true);
         // :2079-2080
         TitleText = new MenuTitleText(_random, "snappy_64", 64.0, "TITLE", 250, 60, new Col4(0.9, 0.9, 0.9, 0.9));
     }

@@ -2,10 +2,10 @@ using RunnyScrub.Score;
 
 namespace RunnyScrub.Tests;
 
-/// <summary>How a <see cref="FakeScoreBoard"/> answers <see cref="IScoreBoard.PersonalBestAsync"/>.</summary>
+/// <summary>How a <see cref="FakeScoreBoard"/> answers a call.</summary>
 public enum FakeBoardMode
 {
-    /// <summary>An already-completed task with <see cref="FakeScoreBoard.Best"/> (null by default).</summary>
+    /// <summary>An already-completed task (<see cref="FakeScoreBoard.Best"/>, <see cref="FakeScoreBoard.Top"/>).</summary>
     Completed,
 
     /// <summary>An already-faulted task.</summary>
@@ -18,17 +18,47 @@ public enum FakeBoardMode
     Never,
 }
 
-/// <summary>An <see cref="IScoreBoard"/> whose personal-best lookup completes, faults, throws or never completes.</summary>
+/// <summary>
+/// An <see cref="IScoreBoard"/> whose lookups (personal best, top) answer per the constructor's mode and whose submit
+/// answers per <see cref="SubmitMode"/>; every submission is recorded first.
+/// </summary>
 internal sealed class FakeScoreBoard(FakeBoardMode mode) : IScoreBoard
 {
     public ScoreEntry? Best { get; init; }
 
+    public List<ScoreEntry> Top { get; init; } = [];
+
+    public FakeBoardMode SubmitMode { get; init; } = FakeBoardMode.Completed;
+
     public List<string> Lookups { get; } = [];
 
-    public Task SubmitAsync(ScoreSubmission submission) => Task.CompletedTask;
+    public List<ScoreSubmission> Submissions { get; } = [];
 
-    public Task<IReadOnlyList<ScoreEntry>> TopAsync(int n) =>
-        Task.FromResult<IReadOnlyList<ScoreEntry>>([]);
+    public List<int> TopRequests { get; } = [];
+
+    public Task SubmitAsync(ScoreSubmission submission)
+    {
+        Submissions.Add(submission);
+        return SubmitMode switch
+        {
+            FakeBoardMode.Completed => Task.CompletedTask,
+            FakeBoardMode.Faulted => Task.FromException(new IOException("board down")),
+            FakeBoardMode.Throws => throw new InvalidOperationException("board broken"),
+            _ => new TaskCompletionSource().Task,
+        };
+    }
+
+    public Task<IReadOnlyList<ScoreEntry>> TopAsync(int n)
+    {
+        TopRequests.Add(n);
+        return mode switch
+        {
+            FakeBoardMode.Completed => Task.FromResult<IReadOnlyList<ScoreEntry>>(Top.Take(n).ToList()),
+            FakeBoardMode.Faulted => Task.FromException<IReadOnlyList<ScoreEntry>>(new IOException("board down")),
+            FakeBoardMode.Throws => throw new InvalidOperationException("board broken"),
+            _ => new TaskCompletionSource<IReadOnlyList<ScoreEntry>>().Task,
+        };
+    }
 
     public Task<ScoreEntry?> PersonalBestAsync(string installToken)
     {

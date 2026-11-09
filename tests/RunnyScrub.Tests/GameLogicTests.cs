@@ -9,7 +9,8 @@ namespace RunnyScrub.Tests;
 /// <summary>
 /// <see cref="GameLogic"/> (<c>gamelogic.js</c> part 1) driven through the <see cref="Director"/>'s <c>game</c> state
 /// with fake score boards: the A7 reply timing, the ACK and NAK texts, the Q11 way back to the menu, game_init's run
-/// seed and snapshot, the intro hand-off to the recorder, and the game_end stub.
+/// seed and snapshot, the intro hand-off to the recorder, and the end states (Q10 submit, the dead message, "Score
+/// Uploaded...", "RUNNING IS FUTILE", the end table, Re-Try and Quit).
 /// </summary>
 public class GameLogicTests
 {
@@ -45,6 +46,15 @@ public class GameLogicTests
 
         /// <summary>Play pressed: the director enters "game" (director.js:1541 initialises the game logic).</summary>
         public void Play() => Director.ChangeStateMenu("game");
+
+        /// <summary>
+        /// Play pressed after the menu was built (main_in builds the buttons and the title text the end screen uses).
+        /// </summary>
+        public void PlayFromMenu()
+        {
+            Director.ChangeStateMenu("main_in");
+            Director.ChangeStateMenu("game");
+        }
 
         /// <summary>One step in the main screen's order (mainscreen.js:172-179), the recorder first as on the loop.</summary>
         public void Step(StepInputState? input = null)
@@ -240,7 +250,7 @@ public class GameLogicTests
     }
 
     [Fact]
-    public void Intro_HandsOverToGameOnStep300_StartsTheRecorder_GameEndStubHolds()
+    public void Intro_HandsOverToGameOnStep300_StartsTheRecorder_TheDeathStepStopsIt()
     {
         var h = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
         h.Play();
@@ -280,19 +290,269 @@ public class GameLogicTests
         Assert.False(h.Recorder.Recording);
         Assert.Equal(h.Logic.GameSteps, h.Recorder.Bits.Count);
         Assert.Equal(4, h.Recorder.Bits.Count);
+    }
 
-        // The stub (gamelogic.js:328-330): the character goes inactive, the state holds, the menu scroll moves on.
-        for (var i = 0; i < 5; i++)
+    // From Play to the first game step (the intro's 300 steps included).
+    private static void RunToGame(Harness h)
+    {
+        h.StepUntil(() => h.Logic.State == "game", 2000);
+    }
+
+    // From a game step to game_end_stats_update: the runner dies, then the end states run unattended.
+    private static void DieAndRunToStatsUpdate(Harness h)
+    {
+        h.Character.IsDead = true;
+        h.StepUntil(() => h.Logic.State == "game_end_stats_update", 1000);
+    }
+
+    [Fact]
+    public void GameEnd_Q10_SubmitsAtOnce_ThenDeadMessage120Steps_ScoreUploaded_RunningIsFutile_StatsUpdate()
+    {
+        var board = new FakeScoreBoard(FakeBoardMode.Completed);
+        var h = new Harness(board);
+        h.Logic.Clock = () => new DateTimeOffset(2026, 11, 9, 12, 0, 0, TimeSpan.Zero);
+        h.PlayFromMenu();
+        RunToGame(h);
+
+        // The step that sees the death flips to game_end and stops the recorder; nothing is submitted yet.
+        h.Character.IsDead = true;
+        h.Step(NoInput with { LeftHeld = true });
+        Assert.Equal("game_end", h.Logic.State);
+        Assert.False(h.Recorder.Recording);
+        Assert.Empty(board.Submissions);
+
+        // Q10: the next (game_end) update submits at once (no havekey wait) and moves on.
+        var x = h.Director.CameraFocusX;
+        h.Step();
+        Assert.Equal("game_end_submitting_score", h.Logic.State);
+        Assert.False(h.Character.Active);
+        Assert.False(h.Character.IsDead);
+        Assert.Equal(x + 33.0, h.Director.CameraFocusX);
+        var s = Assert.Single(board.Submissions);
+        Assert.Same(s, h.Logic.LastSubmission);
+        Assert.Equal("tok", s.InstallToken);
+        Assert.Equal("", s.Name);
+        Assert.Equal(h.Logic.RunSeed, s.RunSeed);
+        Assert.Equal(h.Logic.GameSteps, s.Steps);
+        Assert.Equal(h.Character.PositionX - h.Character.StartX, s.Distance);
+        Assert.Equal(ScoreFormula.SecondsFromSteps(h.Logic.GameSteps), s.Seconds);
+        Assert.Equal(ScoreFormula.Compute(s.Distance, s.Seconds, s.Platforms), s.Score);
+        Assert.Equal(new DateTimeOffset(2026, 11, 9, 12, 0, 0, TimeSpan.Zero), s.StartedAtUtc);
+        Assert.Equal(h.Recorder.Bits.ToArray(), InputLogCodec.Decode(s.InputLog.Data));
+        Assert.Equal("1.0.0", s.GameVersion);
+        Assert.NotNull(s.PlatformSnapshot);
+
+        // game_end_submitting_score: dead_wait reaches 2.0 on the 120th update (the trace's f2866..f2985).
+        var submittingUpdates = 0;
+        while (h.Logic.State == "game_end_submitting_score")
         {
-            var x = h.Director.CameraFocusX;
-            h.Step(NoInput with { LeftHeld = true });
-            Assert.Equal("game_end", h.Logic.State);
-            Assert.False(h.Character.Active);
-            Assert.False(h.Character.IsDead);
-            Assert.Equal(x + 33.0, h.Director.CameraFocusX);
+            h.Step();
+            submittingUpdates++;
+            Assert.True(submittingUpdates <= 120, "still submitting after 120 updates");
+            if (submittingUpdates == 1)
+            {
+                // drawDeadMessage (:589-609) at fraction = one step / 2 s ≤ 0.1: pct = fraction · 10.
+                var pct = (float)((FixedStepClock.StepSeconds / MainWorld.EndGameMinWaitScoreSubmit) * 10.0);
+                var dead = Assert.Single(h.Draw.Requests.OfType<SpriteRequest>(), r => r.Tex == "deadmsg");
+                Assert.Equal(
+                    new SpriteRequest(true, "deadmsg", 400f, 300f, 800f, 600f, 0f, 0.6f, pct, pct, pct, pct, 0f, 0f, 1f, 1f),
+                    dead);
+            }
         }
 
-        Assert.Equal(4, h.Recorder.Bits.Count);
+        Assert.Equal(120, submittingUpdates);
+        Assert.Equal("game_end_response_received_bring_in_frame_and_spin", h.Logic.State);
+        // The table lookups start once the submit is taken.
+        Assert.Equal(new[] { GameLogic.TopCount }, board.TopRequests);
+        Assert.Equal(new[] { "tok", "tok" }, board.Lookups);
+
+        h.StepUntil(() => h.Logic.State == "game_end_remove_submitted_msg", 600);
+        Assert.Equal(GameLogic.ScoreUploadedText, h.Director.Server.Text);
+        Assert.Equal("Score Uploaded...", h.Director.Server.Text);
+
+        h.StepUntil(() => h.Logic.State == "game_end_stats_enter", 600);
+        Assert.Equal("RUNNING IS FUTILE", h.Director.TitleText!.Text);
+
+        h.StepUntil(() => h.Logic.State == "game_end_stats_update", 600);
+        // A few idle steps: no input, the state holds.
+        for (var i = 0; i < 10; i++)
+        {
+            h.Step();
+            Assert.Equal("game_end_stats_update", h.Logic.State);
+        }
+
+        Assert.Equal(
+            new[]
+            {
+                "game", "game_end", "game_end_submitting_score", "game_end_response_received_bring_in_frame_and_spin",
+                "game_end_remove_submitted_msg", "game_end_stats_enter", "game_end_stats_update",
+            },
+            h.LogicStates.SkipWhile(state => state != "game"));
+        Assert.Equal("game", h.Director.State);
+        // The table (A9): this run's score is drawn.
+        Assert.Contains(h.Draw.Requests.OfType<TextRequest>(), t => t.Text == "SCORE " + s.Score);
+    }
+
+    [Fact]
+    public void ReTry_FromStatsUpdate_GoesBackThroughGameIn_AndASecondRunSubmitsASecondEntry()
+    {
+        var board = new FakeScoreBoard(FakeBoardMode.Completed);
+        var h = new Harness(board);
+        h.PlayFromMenu();
+        RunToGame(h);
+        DieAndRunToStatsUpdate(h);
+        var firstSeed = h.Logic.RunSeed;
+        Assert.Single(board.Submissions);
+
+        // input_endgamebuttons (director.js:1419-1431): a release on Re-Try (197, 458).
+        h.Step(NoInput with { LeftReleased = true, MouseOverWindow = true, MousePosition = new Vector2(197f, 458f) });
+        Assert.Equal("game_end_move_to_retry", h.Logic.State);
+
+        h.StepUntil(() => h.Director.State == "game_in", 200);
+        h.Step();
+        Assert.Equal("game", h.Director.State);
+        Assert.Equal("waitingforserver_gamestart", h.Logic.State);
+
+        // The second run: a new game_init (a new run seed from the global stream), then a death and a second submit.
+        RunToGame(h);
+        Assert.NotEqual(firstSeed, h.Logic.RunSeed);
+        h.Character.IsDead = true;
+        h.Step();
+        h.Step();
+        Assert.Equal(2, board.Submissions.Count);
+        Assert.Equal(h.Logic.RunSeed, board.Submissions[1].RunSeed);
+        Assert.Equal("game_end_submitting_score", h.Logic.State);
+        Assert.Equal(new[] { "game", "game_in", "game" }, h.DirectorStates);
+    }
+
+    [Fact]
+    public void Quit_FromStatsUpdate_ReachesMainInThenMain_TheLogicStaysInMoveToMainmenu()
+    {
+        var board = new FakeScoreBoard(FakeBoardMode.Completed);
+        var h = new Harness(board);
+        h.PlayFromMenu();
+        RunToGame(h);
+        DieAndRunToStatsUpdate(h);
+
+        h.Step(NoInput with { LeftReleased = true, MouseOverWindow = true, MousePosition = new Vector2(197f, 530f) });
+        Assert.Equal("game_end_move_to_mainmenu", h.Logic.State);
+
+        h.StepUntil(() => h.Director.State == "main", 400);
+        Assert.Equal(new[] { "game", "main_in", "main" }, h.DirectorStates);
+        Assert.Equal("game_end_move_to_mainmenu", h.Logic.State);
+        Assert.Single(board.Submissions);
+    }
+
+    [Fact]
+    public void EndButtons_AReleaseOffTheButtonsOrOffTheWindow_DoesNothing_ReTryIs1_QuitIs2()
+    {
+        var h = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
+        h.PlayFromMenu();
+        RunToGame(h);
+        DieAndRunToStatsUpdate(h);
+
+        // Between the two buttons (Re-Try ends at y 486, Quit starts at 502), and off the window.
+        h.Step(NoInput with { LeftReleased = true, MouseOverWindow = true, MousePosition = new Vector2(197f, 494f) });
+        Assert.Equal("game_end_stats_update", h.Logic.State);
+        h.Step(NoInput with { LeftReleased = true, MouseOverWindow = false, MousePosition = new Vector2(197f, 458f) });
+        Assert.Equal("game_end_stats_update", h.Logic.State);
+
+        var director = h.Director;
+        Assert.Equal(1, director.InputEndgameButtons(
+            NoInput with { LeftReleased = true, MouseOverWindow = true, MousePosition = new Vector2(197f, 458f) }));
+        Assert.Equal(2, director.InputEndgameButtons(
+            NoInput with { LeftReleased = true, MouseOverWindow = true, MousePosition = new Vector2(197f, 530f) }));
+        Assert.Equal(0, director.InputEndgameButtons(NoInput));
+    }
+
+    [Fact]
+    public void AFaultedSubmit_IsObserved_AndTheEndScreensStillRun()
+    {
+        var board = new FakeScoreBoard(FakeBoardMode.Completed) { SubmitMode = FakeBoardMode.Faulted };
+        var h = new Harness(board);
+        h.PlayFromMenu();
+        RunToGame(h);
+        DieAndRunToStatsUpdate(h);
+        Assert.Single(board.Submissions);
+        Assert.Equal("game_end_stats_update", h.Logic.State);
+    }
+
+    [Fact]
+    public void AThrowingSubmit_CountsAsFaulted_AndTheEndScreensStillRun()
+    {
+        var board = new FakeScoreBoard(FakeBoardMode.Completed) { SubmitMode = FakeBoardMode.Throws };
+        var h = new Harness(board);
+        h.PlayFromMenu();
+        RunToGame(h);
+        DieAndRunToStatsUpdate(h);
+        Assert.Single(board.Submissions);
+    }
+
+    [Fact]
+    public void ANeverCompletingSubmit_HoldsInSubmittingScore()
+    {
+        var board = new FakeScoreBoard(FakeBoardMode.Completed) { SubmitMode = FakeBoardMode.Never };
+        var h = new Harness(board);
+        h.PlayFromMenu();
+        RunToGame(h);
+        h.Character.IsDead = true;
+        for (var i = 0; i < 400; i++)
+        {
+            h.Step();
+        }
+
+        Assert.Equal("game_end_submitting_score", h.Logic.State);
+        Assert.False(h.Logic.SubmitDone);
+    }
+
+    [Fact]
+    public void EndTable_ShowsTheBoardsTopEntries_AndThePersonalBestLookedUpAfterTheSubmit()
+    {
+        var before = new ScoreEntry("ref", 10, 1.0, 2.0, 3, "tok", DateTimeOffset.UnixEpoch);
+        var after = new ScoreEntry("ref", 99, 1.0, 2.0, 3, "tok", DateTimeOffset.UnixEpoch);
+        var top = new List<ScoreEntry>();
+        for (var i = 0; i < 7; i++)
+        {
+            top.Add(new ScoreEntry("p" + i, 1000 - i, 1.0, 2.0, 3, "t" + i, DateTimeOffset.UnixEpoch));
+        }
+
+        var board = new SwitchingBestBoard(before, after, top);
+        var h = new Harness(board);
+        h.PlayFromMenu();
+        RunToGame(h);
+        Assert.Same(before, h.Logic.PersonalBest);
+        DieAndRunToStatsUpdate(h);
+
+        Assert.Same(after, h.Logic.PersonalBest);
+        Assert.Equal(top.Take(5).ToArray(), h.Logic.TopEntries.ToArray());
+        var table = h.Logic.EndTable;
+        Assert.Equal(h.Logic.RunScore, table.RunScore);
+        Assert.Same(after, table.PersonalBest);
+        Assert.Equal(5, table.Top.Count);
+        h.Step();
+        var texts = h.Draw.Requests.OfType<TextRequest>().Select(t => t.Text).ToList();
+        Assert.Contains("BEST 99", texts);
+        Assert.Contains("1. p0", texts);
+        Assert.Contains("5. p4", texts);
+        Assert.DoesNotContain("6. p5", texts);
+    }
+
+    /// <summary>A board whose personal best changes after the first submit (the end table's second lookup).</summary>
+    private sealed class SwitchingBestBoard(ScoreEntry before, ScoreEntry after, List<ScoreEntry> top) : IScoreBoard
+    {
+        private bool _submitted;
+
+        public Task SubmitAsync(ScoreSubmission submission)
+        {
+            _submitted = true;
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<ScoreEntry>> TopAsync(int n) =>
+            Task.FromResult<IReadOnlyList<ScoreEntry>>(top.Take(n).ToList());
+
+        public Task<ScoreEntry?> PersonalBestAsync(string installToken) =>
+            Task.FromResult<ScoreEntry?>(_submitted ? after : before);
     }
 
     [Fact]

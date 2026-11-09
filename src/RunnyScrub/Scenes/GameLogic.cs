@@ -6,23 +6,33 @@ using RunnyScrub.Score;
 namespace RunnyScrub.Scenes;
 
 /// <summary>
-/// <c>gamelogic.js</c> part 1 (<c>:1-300</c> and <c>:611-632</c>): the start box while the score board looks up the
+/// <c>gamelogic.js</c> (<c>:1-609</c> and <c>:611-632</c>): the start box while the score board looks up the
 /// personal best (A7: it stands in for <c>startsession.php</c>), the reply message, the box going out, the border out,
 /// <c>game_init</c> (the run seed, the platform builder's own stream, the platform snapshot, the 5 s camera track,
 /// <c>setUpForIntro</c>, the character on the starting ledge), <c>game_intro</c>, <c>game</c> (the camera follows the
-/// runner) and a stub of <c>game_end</c>. The director calls <see cref="Initialise"/> on entering its <c>game</c>
-/// state and <see cref="Update"/> every step in it.
+/// runner), and the end states: <c>game_end</c> (the run is submitted to the score board, in place of
+/// <c>endsession.php</c>), <c>game_end_submitting_score</c> (the dead message for at least 2 s),
+/// <c>game_end_response_received_bring_in_frame_and_spin</c> ("Score Uploaded..."), <c>game_end_remove_submitted_msg</c>,
+/// <c>game_end_stats_enter</c> ("RUNNING IS FUTILE"), <c>game_end_stats_update</c> (the end table, Re-Try / Quit) and
+/// <c>game_end_move_to_retry</c> / <c>game_end_move_to_mainmenu</c>. The director calls <see cref="Initialise"/> on
+/// entering its <c>game</c> state and <see cref="Update"/> every step in it.
 /// </summary>
 /// <remarks>
 /// Bug fixes: Q11 (a failed start hung on the message box, <c>:126-136</c>): a faulted reply shows the NAK text and
-/// then goes through the new state <c>server_transtomenu</c> back to the menu. Kept: Q20 (the target keeps the
+/// then goes through the new state <c>server_transtomenu</c> back to the menu. Q10 (<c>game_end</c> waited on
+/// <c>havekey</c>, <c>:332</c>): the run is submitted on the first game_end update, with no key. Q8 (<c>score=999</c>,
+/// <c>:348</c>): the submission carries <see cref="ScoreFormula"/> of d, t, p (A4). Kept: Q20 (the target keeps the
 /// <c>− c_halfwidth</c> the author doubted, <c>:234</c>), Q9 (difficulty fixed 0.3, the main screen's), Q18 (the
-/// intro timer's fixed 0.016666667 per step, <c>:252</c>, exact under the fixed step). Not ported: <c>ticksession</c>
-/// every 15 s (<c>:302-324</c>, no server), and the rest of <c>game_end</c> (<c>:332-354</c>) and the end states
-/// (the next ticket's): the stub holds in <c>game_end</c>.
+/// intro timer's fixed 0.016666667 per step, <c>:252</c>, exact under the fixed step). Kept as written (Q-candidate):
+/// <c>drawDeadMessage</c> (<c>:601</c>) feeds <c>dead_msg_actual_percentage</c> (1.0) into the flash's sine rather
+/// than the fraction, so the "flash" is the constant 1 + 0.1·sin(4) ≈ 0.924 between the fade in and the fade out.
+/// Not ported: <c>ticksession</c> every 15 s (<c>:302-324</c>, no server).
 /// A3: <c>runSeed</c> is drawn from the global stream first thing in the game_init case, and the platform builder
-/// draws from its own <see cref="Mulberry32"/>(runSeed) from then on. A7: the original box texts, and the reply is
-/// taken no sooner than the 6th update after the call (the reference's XHR replied 6 frames after the send).
+/// draws from its own <see cref="Mulberry32"/>(runSeed) from then on. A7: the original box texts ("Score Uploaded..."
+/// kept), and a reply (the start lookup, the submit) is taken no sooner than the 6th update after the call (the
+/// reference's XHR replied 6 frames after the send). A faulted submit is observed and the sequence goes on (the JS
+/// only logs the reply either way, <c>:377-387</c>). After the submit the board is asked for its top 5 and the personal
+/// best again, so the end table (A9, <see cref="EndGameTable"/>) includes this run.
 /// </remarks>
 public sealed class GameLogic
 {
@@ -34,6 +44,15 @@ public sealed class GameLogic
 
     /// <summary>The reply is taken on the update at least this many updates after the call (A7).</summary>
     public const int ReplyMinUpdates = 6;
+
+    /// <summary>The end message once the run is submitted (<c>gamelogic.js:402</c>, A7: kept).</summary>
+    public const string ScoreUploadedText = "Score Uploaded...";
+
+    /// <summary>The end screen's title (<c>gamelogic.js:459</c>).</summary>
+    public const string RunningIsFutileText = "RUNNING IS FUTILE";
+
+    /// <summary>How many entries the end table asks the board for (<c>TopAsync(5)</c>, A9).</summary>
+    public const int TopCount = 5;
 
     private readonly MainWorld _main;
     private readonly Director _director;
@@ -71,6 +90,22 @@ public sealed class GameLogic
     private double _gCurrentY;
     private double _gDeltaY;
     private double _posX;
+
+    // The end states' working values (gamelogic.js:352-353, :366, :392, :426, :507).
+    private double _deadWait;
+    private bool _deadWaitPass;
+    private double _deadWaitPercentage;
+    private bool _doneSomethingToggle;
+    private bool _bend;
+    private int _res;
+
+    // The run's start time (sampled at game_init), the submit (Q10) and the table lookups after it.
+    private DateTimeOffset _startedAt;
+    private Task? _submit;
+    private int _updatesSinceSubmit;
+    private Task<IReadOnlyList<ScoreEntry>>? _top;
+    private Task<ScoreEntry?>? _best;
+    private bool _lookupsTaken;
 
     public GameLogic(
         MainWorld main,
@@ -135,6 +170,31 @@ public sealed class GameLogic
     /// </summary>
     public Func<uint, IRandomSource> RunStreamFactory { get; set; } = seed => new Mulberry32(seed);
 
+    /// <summary>The wall clock the run's <see cref="ScoreSubmission.StartedAtUtc"/> is read from, at game_init.</summary>
+    public Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.UtcNow;
+
+    /// <summary>The submission's game version: the assembly version (the csproj's <c>Version</c>), three parts.</summary>
+    public string GameVersion { get; set; } = typeof(GameLogic).Assembly.GetName().Version?.ToString(3) ?? "";
+
+    /// <summary>The last run submitted (built on the game_end update); null before the first death.</summary>
+    public ScoreSubmission? LastSubmission { get; private set; }
+
+    /// <summary>The last run's score (<see cref="LastSubmission"/>'s), 0 before the first death.</summary>
+    public int RunScore => LastSubmission?.Score ?? 0;
+
+    /// <summary>
+    /// The JS's <c>director.bGoodToGo</c> for the end session (A7): the submit has completed (faulted counts) and at
+    /// least <see cref="ReplyMinUpdates"/> updates have run since the call.
+    /// </summary>
+    public bool SubmitDone => _submit is { IsCompleted: true } && _updatesSinceSubmit >= ReplyMinUpdates;
+
+    /// <summary>The board's top entries asked for after the submit; empty until that lookup succeeds.</summary>
+    public IReadOnlyList<ScoreEntry> TopEntries =>
+        _top is { IsCompletedSuccessfully: true } top ? top.Result : Array.Empty<ScoreEntry>();
+
+    /// <summary>What the end table shows (A9): this run's score, the personal best and the top entries.</summary>
+    public EndGameTable EndTable => new(RunScore, PersonalBest, TopEntries);
+
     /// <summary>
     /// <c>initialise</c> = <c>resetGameLogicAndSendSessionStartRequest</c> (<c>gamelogic.js:22-47</c>): the start box
     /// state, and the personal-best lookup started in place of <c>startsession.php</c>. No board gives an
@@ -149,6 +209,11 @@ public sealed class GameLogic
         _updatesSinceCall = 0;
         _replyOk = false;
         PersonalBest = null;
+        // The previous run's submit and table lookups (a Re-Try); LastSubmission stays until the next death.
+        _submit = null;
+        _top = null;
+        _best = null;
+        _lookupsTaken = false;
         if (_scoreBoard is null)
         {
             _reply = Task.FromResult<ScoreEntry?>(null);
@@ -166,9 +231,10 @@ public sealed class GameLogic
         }
     }
 
-    /// <summary><c>update</c> (<c>gamelogic.js:49-326</c>, the part this ticket ports).</summary>
+    /// <summary><c>update</c> (<c>gamelogic.js:49-587</c>).</summary>
     public void Update(StepInputState input, StepDrawList draw)
     {
+        TakeLookups();
         switch (State)
         {
             case "waitingforserver_gamestart":
@@ -325,12 +391,306 @@ public sealed class GameLogic
 
                 break;
             case "game_end":
-                // :326-330 only (the end states are the next ticket's): the stub holds here.
+                // :326-330
                 _director.ApplyStandardMenuBackgroundScroll(_platforms);
                 _character.IsDead = false;
                 _character.Active = false;
+                // :332-354, Q10 fixed: no havekey wait. Q8: the decided score in place of score=999 (:348).
+                Submit(BuildSubmission());
+                State = "game_end_submitting_score";
+                _deadWait = 0.0;
+                _deadWaitPass = false;
+                break;
+            case "game_end_submitting_score":
+                // :356-395
+                _updatesSinceSubmit++;
+                _director.ApplyStandardMenuBackgroundScroll(_platforms);
+                _deadWait += FixedStepClock.StepSeconds;
+                if (_deadWait >= MainWorld.EndGameMinWaitScoreSubmit)
+                {
+                    _deadWait = MainWorld.EndGameMinWaitScoreSubmit;
+                    _deadWaitPass = true;
+                }
+
+                _deadWaitPercentage = _deadWait / MainWorld.EndGameMinWaitScoreSubmit;
+                _server.DrawMsgIntro(draw, _deadWaitPercentage, MainWorld.EndGameMinWaitScoreSubmit);
+                DrawDeadMessage(draw, _deadWaitPercentage);
+
+                _deadWaitPercentage *= 4.0;
+                if (_deadWaitPercentage > 1.0)
+                {
+                    _deadWaitPercentage = 1.0;
+                }
+
+                _director.Frame.DrawBgGrayBordersFrac(draw, _deadWaitPercentage);
+
+                if (SubmitDone && _deadWaitPass)
+                {
+                    // :377-387 only log the reply, success or not: a faulted submit is observed and the run goes on.
+                    if (_submit!.IsFaulted)
+                    {
+                        _ = _submit.Exception;
+                    }
+
+                    StartLookups();
+                    State = "game_end_response_received_bring_in_frame_and_spin";
+                    Timer = 0.0;
+                    _fraction = 0.0;
+                    _doneSomethingToggle = false;
+                    _server.SetUpSpinToAxisAllign();
+                }
+
+                break;
+            case "game_end_response_received_bring_in_frame_and_spin":
+                // :396-420
+                _director.Frame.DrawBgGrayBorders(draw);
+                _director.ApplyStandardMenuBackgroundScroll(_platforms);
+                if (!_doneSomethingToggle)
+                {
+                    _doneSomethingToggle = _server.DrawSpinToAxisAllign(draw);
+                    if (_doneSomethingToggle)
+                    {
+                        _server.SetupMsgResultText(ScoreUploadedText);
+                    }
+                }
+                else
+                {
+                    _fraction = Timer / MainWorld.DeadMsgResultsSubmittedDisplayTime;
+                    if (_fraction > 1.0)
+                    {
+                        State = "game_end_remove_submitted_msg";
+                        Timer = 0.0;
+                        _fraction = 1.0;
+                    }
+
+                    if (_fraction <= 0.5)
+                    {
+                        _server.DrawMsgResultIntro(draw, _fraction * 2.0);
+                    }
+                    else
+                    {
+                        _server.DrawMsgResult(draw, 2.0 * (_fraction - 0.5));
+                    }
+
+                    Timer += FixedStepClock.StepSeconds;
+                }
+
+                break;
+            case "game_end_remove_submitted_msg":
+                // :421-462: text out, background out, shape out
+                _director.ApplyStandardMenuBackgroundScroll(_platforms);
+                _director.Frame.DrawBgGrayBorders(draw);
+                _fraction = Timer / MainWorld.DeadMsgServerMsgOut;
+                _bend = false;
+                if (_fraction >= 1.0)
+                {
+                    _fraction = 1.0;
+                    _bend = true;
+                }
+
+                if (_fraction <= 0.2)
+                {
+                    _fraction = 1.0 - (_fraction * 5.0);
+                    _server.DrawMsgResult(draw, _fraction);
+                }
+                else if (_fraction <= 0.4)
+                {
+                    _fraction = 1.0 - ((_fraction - 0.2) * 5.0);
+                    _server.DrawMsgResultIntro(draw, _fraction);
+                }
+                else if (_fraction <= 0.6)
+                {
+                    _fraction = 1.0 - ((_fraction - 0.4) * 5.0);
+                    _server.DrawMsgIntro(draw, _fraction, 0.333333 * MainWorld.WebMsgBacktotextentryTime);
+                }
+                else if (_fraction < 0.8)
+                {
+                    _fraction = (_fraction - 0.6) * 5.0;
+                    _director.Frame.DrawFrameIn(draw, _fraction);
+                }
+                else
+                {
+                    _fraction = (_fraction - 0.8) * 5.0;
+                    _director.Frame.DrawBgFrameBackground(draw);
+                    _director.Frame.DrawBgFrameBorder(draw, _fraction);
+                }
+
+                Timer += FixedStepClock.StepSeconds;
+                if (_bend)
+                {
+                    State = "game_end_stats_enter";
+                    Timer = 0.0;
+                    _fraction = 0.0;
+                    _director.TitleText!.SetText(RunningIsFutileText);
+                }
+
+                break;
+            case "game_end_stats_enter":
+                // :463-490
+                _director.ApplyStandardMenuBackgroundScroll(_platforms);
+                DrawFrameStatic(draw);
+                _fraction = Timer / MainWorld.EndGameHstableButtonIntroTime;
+                if (_fraction > 1.0)
+                {
+                    _fraction = 1.0;
+                }
+
+                if (_fraction == 1.0)
+                {
+                    State = "game_end_stats_update";
+                    Timer = 0.0;
+                    _fraction = 0.0;
+                }
+
+                if (_fraction < 0.5)
+                {
+                    _director.DrawEndGameHighScoreTableAndButtonIntro(draw, 2.0 * _fraction);
+                }
+                else
+                {
+                    _director.DrawEndGameHighScoreTableAndButtonIntro(draw, 1.0);
+                    _director.DrawEndGameHighScoreContentIntro(draw, _fraction);
+                }
+
+                Timer += FixedStepClock.StepSeconds;
+                break;
+            case "game_end_stats_update":
+                // :491-525
+                _director.ApplyStandardMenuBackgroundScroll(_platforms);
+                DrawFrameStatic(draw);
+                _fraction = Timer / MainWorld.EndGameHstableOscillationTime;
+                if (_fraction > 1.0)
+                {
+                    // "Doesn't end it, just repeats"
+                    _fraction = 1.0;
+                }
+
+                Timer += FixedStepClock.StepSeconds;
+                _director.DrawEndGameHighScoreTableAndButtonIntro(draw, 1.0);
+                // A9: the JS's content draw was empty (director.js:1415-1417).
+                _director.DrawEndGameHighScoreTableContent(draw, _fraction, EndTable);
+
+                _res = _director.InputEndgameButtons(input);
+                switch (_res)
+                {
+                    case 1:
+                        // Retry
+                        State = "game_end_move_to_retry";
+                        Timer = 0.0;
+                        _fraction = 0.0;
+                        break;
+                    case 2:
+                        // Quit to main menu
+                        State = "game_end_move_to_mainmenu";
+                        Timer = 0.0;
+                        _fraction = 0.0;
+                        break;
+                }
+
+                break;
+            case "game_end_move_to_retry":
+                // :526-565. The director scrolls again after the step that switches it to game_in
+                // (director.js:1338-1340), as in the JS.
+                _director.ApplyStandardMenuBackgroundScroll(_platforms);
+                _fraction = Timer / MainWorld.EndGameSetupForRestartTime;
+                if (_fraction > 1.0)
+                {
+                    _fraction = 1.0;
+                    _director.ChangeStateMenu("game_in");
+                }
+
+                Timer += FixedStepClock.StepSeconds;
+                _director.Frame.DrawBgGrayBorders(draw);
+                if (_fraction <= 0.5)
+                {
+                    // Stage one
+                    _fraction *= 2.0;
+                    _director.Frame.DrawBgFrameBackground(draw);
+                    _director.Frame.DrawBgFrameBorder(draw, 1.0);
+                    if (_fraction <= 0.5)
+                    {
+                        _fraction = 1.0 - (2.0 * _fraction);
+                        _director.DrawEndGameHighScoreTableAndButtonIntro(draw, 1.0);
+                        _director.DrawEndGameHighScoreContentIntro(draw, _fraction);
+                    }
+                    else
+                    {
+                        _director.DrawEndGameHighScoreTableAndButtonIntro(draw, 1.0 - (2.0 * (_fraction - 0.5)));
+                    }
+                }
+                else
+                {
+                    // Stage two
+                    _fraction = 2.0 * (_fraction - 0.5);
+                    if (_fraction <= 0.5)
+                    {
+                        _director.Frame.DrawBgFrameBackground(draw);
+                        _director.Frame.DrawBgFrameBorder(draw, 1.0 - (2.0 * _fraction));
+                    }
+                    else
+                    {
+                        _director.Frame.DrawFrameIn(draw, 1.0 - (2.0 * (_fraction - 0.5)));
+                    }
+                }
+
+                break;
+            case "game_end_move_to_mainmenu":
+                // :566-585. As above, the director's own scroll follows on the step it switches to main_in. The
+                // game logic's state is left here (the JS never resets it; Initialise does on the next Play).
+                _director.ApplyStandardMenuBackgroundScroll(_platforms);
+                _fraction = Timer / MainWorld.EndGameSetupForMainmenuintroTime;
+                if (_fraction > 1.0)
+                {
+                    _fraction = 1.0;
+                    _director.ChangeStateMenu("main_in");
+                }
+
+                Timer += FixedStepClock.StepSeconds;
+                _director.Frame.DrawBgFrameBackground(draw);
+                _director.Frame.DrawBgFrameBorder(draw, 1.0);
+                if (_fraction <= 0.5)
+                {
+                    _fraction = 1.0 - (2.0 * _fraction);
+                    _director.DrawEndGameHighScoreTableAndButtonIntro(draw, 1.0);
+                    _director.DrawEndGameHighScoreContentIntro(draw, _fraction);
+                }
+                else
+                {
+                    _director.DrawEndGameHighScoreTableAndButtonIntro(draw, 1.0 - (2.0 * (_fraction - 0.5)));
+                }
+
                 break;
         }
+    }
+
+    /// <summary>
+    /// <c>drawDeadMessage</c> (<c>gamelogic.js:589-609</c>), as written: in over the first tenth, out over the last, and
+    /// in between 1 + flash_amp·sin(4·((pct − 0.2)/0.8)) with pct = 1.0 (not the fraction; Q-candidate, see the
+    /// remarks), clamped to 1; the full-screen "deadmsg" GUI quad at depth 0.6, colour pct on all four channels.
+    /// </summary>
+    public static void DrawDeadMessage(StepDrawList draw, double fraction)
+    {
+        var pct = 1.0;
+        if (fraction <= 0.1)
+        {
+            pct = fraction * 10.0;
+        }
+        else if (fraction > 0.9)
+        {
+            pct = (1.0 - fraction) * 10.0;
+        }
+        else
+        {
+            pct += MainWorld.DeadMsgFlashAmp * Math.Sin(4.0 * ((pct - 0.2) / 0.8));
+            if (pct > 1.0)
+            {
+                pct = 1.0;
+            }
+        }
+
+        var f = (float)pct;
+        draw.DrawGui("deadmsg", (float)(0.5 * CoordinateHelper.Width), (float)(0.5 * CoordinateHelper.Height),
+            (float)CoordinateHelper.Width, (float)CoordinateHelper.Height, 0f, 0.6f, f, f, f, f, 0f, 0f, 1f, 1f);
     }
 
     /// <summary>
@@ -353,6 +713,120 @@ public sealed class GameLogic
                ((tS * sinPiTT) / twoPi) +
                halfS +
                halfE;
+    }
+
+    /// <summary>
+    /// The run's submission (S1, built on the game_end update). A4: d = the runner's x − its start x (the dead
+    /// runner's x no longer moves), t = <see cref="ScoreFormula.SecondsFromSteps"/> of the game steps, p = the
+    /// platforms landed on. Name per A6: the director's player name, or empty.
+    /// </summary>
+    private ScoreSubmission BuildSubmission()
+    {
+        var d = _character.PositionX - _character.StartX;
+        var t = ScoreFormula.SecondsFromSteps(GameSteps);
+        var p = _character.PlatformsLanded;
+        return new ScoreSubmission
+        {
+            GameVersion = GameVersion,
+            InstallToken = _installToken,
+            Name = _director.PlayerName ?? "",
+            Distance = d,
+            Seconds = t,
+            Platforms = p,
+            Score = ScoreFormula.Compute(d, t, p),
+            RunSeed = RunSeed,
+            StartedAtUtc = _startedAt,
+            Steps = GameSteps,
+            PlatformSnapshot = Snapshot?.ToJson(),
+            InputLog = new InputLog { Data = _recorder.Encode() },
+        };
+    }
+
+    // Starts the submit (in place of endsession.php, :333-350). No board: an already-completed submit; a board that
+    // throws at once counts as a faulted submit. Polled, never awaited.
+    private void Submit(ScoreSubmission submission)
+    {
+        LastSubmission = submission;
+        _updatesSinceSubmit = 0;
+        if (_scoreBoard is null)
+        {
+            _submit = Task.CompletedTask;
+            return;
+        }
+
+        try
+        {
+            _submit = _scoreBoard.SubmitAsync(submission);
+        }
+        catch (Exception e)
+        {
+            _submit = Task.FromException(e);
+        }
+    }
+
+    // The end table's lookups, started once the submit has been taken so this run can be in them.
+    private void StartLookups()
+    {
+        _lookupsTaken = false;
+        if (_scoreBoard is null)
+        {
+            _top = Task.FromResult<IReadOnlyList<ScoreEntry>>(Array.Empty<ScoreEntry>());
+            _best = Task.FromResult<ScoreEntry?>(null);
+            return;
+        }
+
+        try
+        {
+            _top = _scoreBoard.TopAsync(TopCount);
+        }
+        catch (Exception e)
+        {
+            _top = Task.FromException<IReadOnlyList<ScoreEntry>>(e);
+        }
+
+        try
+        {
+            _best = _scoreBoard.PersonalBestAsync(_installToken);
+        }
+        catch (Exception e)
+        {
+            _best = Task.FromException<ScoreEntry?>(e);
+        }
+    }
+
+    // Once both table lookups have completed: a successful personal best replaces the start lookup's; faults are
+    // observed (the table then shows the earlier best, or "---", and no champions).
+    private void TakeLookups()
+    {
+        var top = _top;
+        var best = _best;
+        if (_lookupsTaken || top is null || best is null || !top.IsCompleted || !best.IsCompleted)
+        {
+            return;
+        }
+
+        _lookupsTaken = true;
+        if (top.IsFaulted)
+        {
+            _ = top.Exception;
+        }
+
+        if (best.IsCompletedSuccessfully)
+        {
+            PersonalBest = best.Result;
+        }
+        else if (best.IsFaulted)
+        {
+            _ = best.Exception;
+        }
+    }
+
+    // The gray borders, frame background and full border (e.g. :465-467, :493-495).
+    private void DrawFrameStatic(StepDrawList draw)
+    {
+        _director.Frame.DrawBgGrayBorders(draw);
+        _director.Frame.DrawBgFrameBackground(draw);
+        _director.Frame.DrawBgFrameBorder(draw, 1.0);
     }
 
     // Takes the board's reply (A7). A faulted task (or a cancelled one) is a failed lookup: the NAK path (Q11).
@@ -413,6 +887,7 @@ public sealed class GameLogic
         // A3, first thing in the case (manifest rngSplit.rule): runSeed = floor(global() * 2^32) from the global
         // stream, then the platform builder on its own stream.
         RunSeed = (uint)Math.Floor(_global.NextDouble() * 4294967296.0);
+        _startedAt = Clock();
         _platforms.Rng = RunStreamFactory(RunSeed);
         // The snapshot, before the scroll below and setUpForIntro: nothing has been drawn from the run stream yet.
         Snapshot = PlatformSnapshot.Capture(_platforms, _director);
