@@ -1,0 +1,2486 @@
+{
+ "seed": 12345,
+ "rng": "mulberry32 replacing Math.random before any game script",
+ "step": "1/60 s (Date.now advances 1000/60 ms per rAF frame)",
+ "frameNote": "frame = rAF frames since the game loop was first seen running (game.screen_splash defined); input events in inputLog apply to the next frame stepped after the listed frame",
+ "xhr": "php/* answered in-page after 6 frames: startsession/ticksession -> K0001.., others -> \"Success!\"",
+ "login": "user.valid forced true (username \"ref\") and director.checkAndSetButtons() called once, after the highscore visit; no keyboard entry",
+ "bot": {
+  "policy": "good (planner, sk 1.5 / sh 2 frames)",
+  "policySeed": 777,
+  "drivesForSeconds": 20,
+  "gameStartFrame": 1418
+ },
+ "shots": [
+  {
+   "file": "01_clicktoplay.png",
+   "scene": "clicktoplay",
+   "note": "first frames after load; GUI string only",
+   "state": {
+    "frame": 1,
+    "screen": "clicktoplay",
+    "fx": {
+     "crt": false,
+     "shockwave": false,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.6,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 1
+    }
+   }
+  },
+  {
+   "file": "02_splash_t0.25.png",
+   "scene": "splash",
+   "note": "splash at ~0.25s (fade in over 1.0s, shockwave fires at 0.9s, fade out from 2.0s)",
+   "state": {
+    "frame": 17,
+    "screen": "splash",
+    "fx": {
+     "crt": false,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.7,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      0.217,
+      0.217,
+      0.217,
+      0.217
+     ],
+     "flicker": false,
+     "zoom": 1
+    },
+    "splashT": 0.2333
+   }
+  },
+  {
+   "file": "03_splash_t0.50.png",
+   "scene": "splash",
+   "note": "splash at ~0.5s (fade in over 1.0s, shockwave fires at 0.9s, fade out from 2.0s)",
+   "state": {
+    "frame": 32,
+    "screen": "splash",
+    "fx": {
+     "crt": false,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.7,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      0.467,
+      0.467,
+      0.467,
+      0.467
+     ],
+     "flicker": false,
+     "zoom": 1
+    },
+    "splashT": 0.4833
+   }
+  },
+  {
+   "file": "04_splash_t0.95.png",
+   "scene": "splash",
+   "note": "splash at ~0.95s (fade in over 1.0s, shockwave fires at 0.9s, fade out from 2.0s)",
+   "state": {
+    "frame": 59,
+    "screen": "splash",
+    "fx": {
+     "crt": false,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 1,
+     "blur": 0.7,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      0.918,
+      0.918,
+      0.918,
+      0.918
+     ],
+     "flicker": false,
+     "zoom": 1
+    },
+    "splashT": 0.9333
+   }
+  },
+  {
+   "file": "05_splash_t1.20.png",
+   "scene": "splash",
+   "note": "splash at ~1.2s (fade in over 1.0s, shockwave fires at 0.9s, fade out from 2.0s)",
+   "state": {
+    "frame": 74,
+    "screen": "splash",
+    "fx": {
+     "crt": false,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 1,
+     "blur": 0.7,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 1
+    },
+    "splashT": 1.1833
+   }
+  },
+  {
+   "file": "06_splash_t1.50.png",
+   "scene": "splash",
+   "note": "splash at ~1.5s (fade in over 1.0s, shockwave fires at 0.9s, fade out from 2.0s)",
+   "state": {
+    "frame": 92,
+    "screen": "splash",
+    "fx": {
+     "crt": false,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 1,
+     "blur": 0.7,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 1
+    },
+    "splashT": 1.4833
+   }
+  },
+  {
+   "file": "07_splash_t2.00.png",
+   "scene": "splash",
+   "note": "splash at ~2s (fade in over 1.0s, shockwave fires at 0.9s, fade out from 2.0s)",
+   "state": {
+    "frame": 122,
+    "screen": "splash",
+    "fx": {
+     "crt": false,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 1,
+     "blur": 0.7,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 1
+    },
+    "splashT": 1.9833
+   }
+  },
+  {
+   "file": "08_splash_t2.70.png",
+   "scene": "splash",
+   "note": "splash at ~2.7s (fade in over 1.0s, shockwave fires at 0.9s, fade out from 2.0s)",
+   "state": {
+    "frame": 164,
+    "screen": "splash",
+    "fx": {
+     "crt": false,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.7,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      0.334,
+      0.334,
+      0.334,
+      0.334
+     ],
+     "flicker": false,
+     "zoom": 1
+    },
+    "splashT": 2.6833
+   }
+  },
+  {
+   "file": "09_main_t0.10_bg_grayborder_in.png",
+   "scene": "main/bg_grayborder_in",
+   "note": "main screen 0.1s after creation (colour-effect transition is 1.5s)",
+   "state": {
+    "frame": 190,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.9,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      1,
+      0,
+      1,
+      1
+     ],
+     "transitioning": true,
+     "transitionPct": 0.078,
+     "transitionTarget": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "targetBlur": 0.5,
+     "basePPColour": [
+      7.5,
+      7.5,
+      7.5,
+      7.5
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "bg_grayborder_in",
+    "lightning": true,
+    "camera": [
+     198,
+     0
+    ]
+   }
+  },
+  {
+   "file": "10_main_t0.75_bg_grayborder_in.png",
+   "scene": "main/bg_grayborder_in",
+   "note": "main screen 0.75s after creation (colour-effect transition is 1.5s)",
+   "state": {
+    "frame": 229,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.9,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      1,
+      0,
+      1,
+      1
+     ],
+     "transitioning": true,
+     "transitionPct": 0.511,
+     "transitionTarget": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "targetBlur": 0.5,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "bg_grayborder_in",
+    "lightning": false,
+    "camera": [
+     1485,
+     0
+    ]
+   }
+  },
+  {
+   "file": "11_main_t1.50_bg_grayborder_in.png",
+   "scene": "main/bg_grayborder_in",
+   "note": "main screen 1.5s after creation (colour-effect transition is 1.5s)",
+   "state": {
+    "frame": 274,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      0.074,
+      0.074,
+      0.074,
+      0.074
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "bg_grayborder_in",
+    "lightning": true,
+    "camera": [
+     2970,
+     0
+    ]
+   }
+  },
+  {
+   "file": "12_main_t2.20_bg_grayborder_in.png",
+   "scene": "main/bg_grayborder_in",
+   "note": "main screen 2.2s after creation (colour-effect transition is 1.5s)",
+   "state": {
+    "frame": 316,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "bg_grayborder_in",
+    "lightning": false,
+    "camera": [
+     4356,
+     0
+    ]
+   }
+  },
+  {
+   "file": "13_main_t2.40_bg_grayborder_in.png",
+   "scene": "main/bg_grayborder_in",
+   "note": "main screen 2.4s after creation (colour-effect transition is 1.5s)",
+   "state": {
+    "frame": 328,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "bg_grayborder_in",
+    "lightning": false,
+    "camera": [
+     4752,
+     0
+    ]
+   }
+  },
+  {
+   "file": "14_main_t2.80_bg_frame_in.png",
+   "scene": "main/bg_frame_in",
+   "note": "main screen 2.8s after creation (colour-effect transition is 1.5s)",
+   "state": {
+    "frame": 352,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "bg_frame_in",
+    "lightning": false,
+    "camera": [
+     5544,
+     0
+    ]
+   }
+  },
+  {
+   "file": "15_main_t3.30_bg_frame_in.png",
+   "scene": "main/bg_frame_in",
+   "note": "main screen 3.3s after creation (colour-effect transition is 1.5s)",
+   "state": {
+    "frame": 382,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "bg_frame_in",
+    "lightning": false,
+    "camera": [
+     6534,
+     0
+    ]
+   }
+  },
+  {
+   "file": "16_main_t4.00_main.png",
+   "scene": "main/main",
+   "note": "main screen 4s after creation (colour-effect transition is 1.5s)",
+   "state": {
+    "frame": 424,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "main",
+    "lightning": false,
+    "camera": [
+     7920,
+     3
+    ]
+   }
+  },
+  {
+   "file": "17_mainmenu_idle_loggedout.png",
+   "scene": "main/main",
+   "note": "main menu idle, not logged in (Play inactive) — the real offline state",
+   "state": {
+    "frame": 485,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      2.449,
+      2.449,
+      2.449,
+      2.449
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "main",
+    "lightning": true,
+    "camera": [
+     9933,
+     0
+    ]
+   }
+  },
+  {
+   "file": "18_highscore_in_0.png",
+   "scene": "main/highscore_in",
+   "note": "View Champions intro",
+   "state": {
+    "frame": 508,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 1,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "highscore_in",
+    "lightning": true,
+    "camera": [
+     10692,
+     0
+    ]
+   }
+  },
+  {
+   "file": "19_highscore_in_1.png",
+   "scene": "main/highscore_in",
+   "note": "View Champions intro",
+   "state": {
+    "frame": 529,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      6.78,
+      6.78,
+      6.78,
+      6.78
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "highscore_in",
+    "lightning": true,
+    "camera": [
+     11385,
+     0
+    ]
+   }
+  },
+  {
+   "file": "20_highscore_in_2.png",
+   "scene": "main/highscore_in",
+   "note": "View Champions intro",
+   "state": {
+    "frame": 550,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      2.642,
+      2.642,
+      2.642,
+      2.642
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "highscore_in",
+    "lightning": true,
+    "camera": [
+     12078,
+     0
+    ]
+   }
+  },
+  {
+   "file": "21_highscore.png",
+   "scene": "main/highscore",
+   "note": "highscore screen idle (empty table: no server read exists)",
+   "state": {
+    "frame": 609,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "highscore",
+    "lightning": false,
+    "camera": [
+     14025,
+     0
+    ]
+   }
+  },
+  {
+   "file": "22_highscore_out.png",
+   "scene": "main/highscore_out",
+   "note": "Back pressed (button shockwave)",
+   "state": {
+    "frame": 622,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 1,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      4.836,
+      4.836,
+      4.836,
+      4.836
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "highscore_out",
+    "lightning": true,
+    "camera": [
+     14454,
+     0
+    ]
+   }
+  },
+  {
+   "file": "23_mainmenu_idle_loggedin.png",
+   "scene": "main/main",
+   "note": "main menu idle with user.valid forced true (Play active, \"Change User\"/\"New User\")",
+   "state": {
+    "frame": 733,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 0,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "main",
+    "lightning": false,
+    "camera": [
+     18117,
+     0
+    ]
+   }
+  },
+  {
+   "file": "24_play_pressed.png",
+   "scene": "main/main_out",
+   "note": "Play pressed: button shockwave, menu out",
+   "state": {
+    "frame": 740,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "ALL",
+     "shockwavesLive": 1,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "main_out",
+    "lightning": false,
+    "camera": [
+     18348,
+     0
+    ]
+   }
+  },
+  {
+   "file": "25_waiting_for_server.png",
+   "scene": "game/waitingforserver_gamestart",
+   "note": "session-start message box intro/spinner (fake startsession reply after 6 frames)",
+   "state": {
+    "frame": 841,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 19,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      2.864,
+      2.864,
+      2.864,
+      2.864
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "waitingforserver_gamestart",
+    "lightning": true,
+    "camera": [
+     21648,
+     0
+    ]
+   }
+  },
+  {
+   "file": "26_server_msg_fugitive_targetted.png",
+   "scene": "game/server_displaymsg",
+   "note": "\"::ACK:: Fugitive Targetted... ::EOT::\"",
+   "state": {
+    "frame": 924,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 22,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "server_displaymsg",
+    "lightning": false,
+    "camera": [
+     24387,
+     -117
+    ]
+   }
+  },
+  {
+   "file": "27_server_msg_out.png",
+   "scene": "game/server_transtogame",
+   "note": "message box leaving",
+   "state": {
+    "frame": 1046,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "server_transtogame",
+    "lightning": false,
+    "camera": [
+     28413,
+     -662
+    ]
+   }
+  },
+  {
+   "file": "28_intro_t0.5.png",
+   "scene": "game/game_intro",
+   "note": "intro camera track at 0.5s of 5s",
+   "state": {
+    "frame": 1148,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 19,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_intro",
+    "lightning": false,
+    "character": {
+     "state": "standing",
+     "jump": "starting",
+     "x": 45245.25,
+     "y": 64,
+     "vx": 0,
+     "vy": 0,
+     "held": false
+    },
+    "camera": [
+     32195,
+     -904
+    ]
+   }
+  },
+  {
+   "file": "29_intro_t1.5.png",
+   "scene": "game/game_intro",
+   "note": "intro camera track at 1.5s of 5s",
+   "state": {
+    "frame": 1208,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_intro",
+    "lightning": false,
+    "character": {
+     "state": "standing",
+     "jump": "starting",
+     "x": 45245.25,
+     "y": 64,
+     "vx": 0,
+     "vy": 0,
+     "held": false
+    },
+    "camera": [
+     34834,
+     -689
+    ]
+   }
+  },
+  {
+   "file": "30_intro_t2.5.png",
+   "scene": "game/game_intro",
+   "note": "intro camera track at 2.5s of 5s",
+   "state": {
+    "frame": 1268,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 21,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_intro",
+    "lightning": false,
+    "character": {
+     "state": "standing",
+     "jump": "starting",
+     "x": 45245.25,
+     "y": 64,
+     "vx": 0,
+     "vy": 0,
+     "held": false
+    },
+    "camera": [
+     38289,
+     -474
+    ]
+   }
+  },
+  {
+   "file": "31_intro_t3.5.png",
+   "scene": "game/game_intro",
+   "note": "intro camera track at 3.5s of 5s",
+   "state": {
+    "frame": 1328,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 19,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      2.93,
+      2.93,
+      2.93,
+      2.93
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_intro",
+    "lightning": true,
+    "character": {
+     "state": "standing",
+     "jump": "starting",
+     "x": 45245.25,
+     "y": 64,
+     "vx": 0,
+     "vy": 0,
+     "held": false
+    },
+    "camera": [
+     42289,
+     -259
+    ]
+   }
+  },
+  {
+   "file": "32_intro_t4.5.png",
+   "scene": "game/game_intro",
+   "note": "intro camera track at 4.5s of 5s",
+   "state": {
+    "frame": 1388,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 22,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_intro",
+    "lightning": false,
+    "character": {
+     "state": "standing",
+     "jump": "starting",
+     "x": 45245.25,
+     "y": 64,
+     "vx": 0,
+     "vy": 0,
+     "held": false
+    },
+    "camera": [
+     45012,
+     -44
+    ]
+   }
+  },
+  {
+   "file": "33_play_lightning.png",
+   "scene": "game/game",
+   "note": "lightning bolt active (over-exposure flicker)",
+   "state": {
+    "frame": 1436,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      13.789,
+      13.789,
+      13.789,
+      13.789
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": true,
+    "character": {
+     "state": "running",
+     "jump": "starting",
+     "x": 45308.58,
+     "y": 64,
+     "vx": 380,
+     "vy": 0,
+     "held": false
+    },
+    "camera": [
+     45702,
+     64
+    ]
+   }
+  },
+  {
+   "file": "34_play_longjump_rising.png",
+   "scene": "game/game",
+   "note": "mid long jump, button held, rising (reduced gravity)",
+   "state": {
+    "frame": 1445,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 21,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1.676,
+      1.676,
+      1.676,
+      1.676
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": true,
+    "character": {
+     "state": "jumping",
+     "jump": "starting",
+     "x": 45376.83,
+     "y": 70.55,
+     "vx": 475,
+     "vy": 393,
+     "held": true
+    },
+    "camera": [
+     45768,
+     64
+    ]
+   }
+  },
+  {
+   "file": "35_play_t00.5.png",
+   "scene": "game/game",
+   "note": "play at 0.5s after the game state starts (good bot)",
+   "state": {
+    "frame": 1448,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 22,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      3.336,
+      3.336,
+      3.336,
+      3.336
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": true,
+    "character": {
+     "state": "jumping",
+     "jump": "starting",
+     "x": 45400.58,
+     "y": 89.5,
+     "vx": 475,
+     "vy": 372,
+     "held": true
+    },
+    "camera": [
+     45792,
+     83
+    ]
+   }
+  },
+  {
+   "file": "36_play_t0002.png",
+   "scene": "game/game",
+   "note": "play at 2s after the game state starts (good bot)",
+   "state": {
+    "frame": 1538,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 22,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": false,
+    "character": {
+     "state": "jumping",
+     "jump": "starting",
+     "x": 46113.09,
+     "y": 70.55,
+     "vx": 475,
+     "vy": 393,
+     "held": true
+    },
+    "camera": [
+     46505,
+     64
+    ]
+   }
+  },
+  {
+   "file": "37_play_t0005.png",
+   "scene": "game/game",
+   "note": "play at 5s after the game state starts (good bot)",
+   "state": {
+    "frame": 1718,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 22,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      14.085,
+      14.085,
+      14.085,
+      14.085
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": true,
+    "character": {
+     "state": "jumping",
+     "jump": "upwards",
+     "x": 47538.09,
+     "y": 238.65,
+     "vx": 475,
+     "vy": 106,
+     "held": true
+    },
+    "camera": [
+     47930,
+     236
+    ]
+   }
+  },
+  {
+   "file": "38_play_t0010.png",
+   "scene": "game/game",
+   "note": "play at 10s after the game state starts (good bot)",
+   "state": {
+    "frame": 2018,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 21,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": false,
+    "character": {
+     "state": "jumping",
+     "jump": "upwards",
+     "x": 49913.11,
+     "y": -99.13,
+     "vx": 475,
+     "vy": 66.33,
+     "held": false
+    },
+    "camera": [
+     50305,
+     -101
+    ]
+   }
+  },
+  {
+   "file": "39_play_t0015.png",
+   "scene": "game/game",
+   "note": "play at 15s after the game state starts (good bot)",
+   "state": {
+    "frame": 2318,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": false,
+    "character": {
+     "state": "jumping",
+     "jump": "starting",
+     "x": 52288.12,
+     "y": -589.52,
+     "vx": 475,
+     "vy": 400,
+     "held": true
+    },
+    "camera": [
+     52680,
+     -590
+    ]
+   }
+  },
+  {
+   "file": "40_play_t19.5.png",
+   "scene": "game/game",
+   "note": "play at 19.5s after the game state starts (good bot)",
+   "state": {
+    "frame": 2588,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      4.382,
+      4.382,
+      4.382,
+      4.382
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": true,
+    "character": {
+     "state": "jumping",
+     "jump": "downwards",
+     "x": 54425.63,
+     "y": -812.03,
+     "vx": 475,
+     "vy": -526.34,
+     "held": false
+    },
+    "camera": [
+     54817,
+     -804
+    ]
+   }
+  },
+  {
+   "file": "41_death_hit_wall.png",
+   "scene": "game/game",
+   "note": "no input after 20s: ran off an edge into the next wall (falling)",
+   "state": {
+    "frame": 2690,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 18,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": false,
+    "character": {
+     "state": "falling",
+     "jump": "downwards",
+     "x": 55220.11,
+     "y": -1280.49,
+     "vx": -95,
+     "vy": -1026.67,
+     "held": false
+    },
+    "camera": [
+     55621,
+     -1264
+    ]
+   }
+  },
+  {
+   "file": "42_death_floor.png",
+   "scene": "game/game",
+   "note": "hit the floor, dead animation",
+   "state": {
+    "frame": 2787,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game",
+    "lightning": false,
+    "character": {
+     "state": "dead",
+     "jump": "downwards",
+     "x": 55068.11,
+     "y": -4680,
+     "vx": 0,
+     "vy": 0,
+     "held": false
+    },
+    "camera": [
+     55468,
+     -4680
+    ]
+   }
+  },
+  {
+   "file": "43_deadmsg_t0.15.png",
+   "scene": "game/game_end_submitting_score",
+   "note": "death message overlay 0.15s into the 2s submit wait",
+   "state": {
+    "frame": 2831,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 22,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_end_submitting_score",
+    "lightning": true,
+    "camera": [
+     55798,
+     -2362
+    ]
+   }
+  },
+  {
+   "file": "44_deadmsg_t0.60.png",
+   "scene": "game/game_end_submitting_score",
+   "note": "death message overlay 0.6s into the 2s submit wait",
+   "state": {
+    "frame": 2858,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 21,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_end_submitting_score",
+    "lightning": false,
+    "camera": [
+     56689,
+     -1292
+    ]
+   }
+  },
+  {
+   "file": "45_deadmsg_t1.20.png",
+   "scene": "game/game_end_submitting_score",
+   "note": "death message overlay 1.2s into the 2s submit wait",
+   "state": {
+    "frame": 2894,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_end_submitting_score",
+    "lightning": false,
+    "camera": [
+     57877,
+     -1430
+    ]
+   }
+  },
+  {
+   "file": "46_deadmsg_t1.90.png",
+   "scene": "game/game_end_submitting_score",
+   "note": "death message overlay 1.9s into the 2s submit wait",
+   "state": {
+    "frame": 2936,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_end_submitting_score",
+    "lightning": false,
+    "camera": [
+     59263,
+     -1576
+    ]
+   }
+  },
+  {
+   "file": "47_score_uploaded.png",
+   "scene": "game/game_end_response_received_bring_in_frame_and_spin",
+   "note": "\"Score Uploaded...\" box",
+   "state": {
+    "frame": 2988,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 22,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_end_response_received_bring_in_frame_and_spin",
+    "lightning": false,
+    "camera": [
+     60979,
+     -1825
+    ]
+   }
+  },
+  {
+   "file": "48_endgame_frame_in.png",
+   "scene": "game/game_end_remove_submitted_msg",
+   "note": "message out, frame in",
+   "state": {
+    "frame": 3050,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_end_remove_submitted_msg",
+    "lightning": false,
+    "camera": [
+     63025,
+     -2189
+    ]
+   }
+  },
+  {
+   "file": "49_endgame_stats_enter.png",
+   "scene": "game/game_end_stats_enter",
+   "note": "\"RUNNING IS FUTILE\", table + buttons intro",
+   "state": {
+    "frame": 3085,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 20,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_end_stats_enter",
+    "lightning": true,
+    "camera": [
+     64180,
+     -2299
+    ]
+   }
+  },
+  {
+   "file": "50_endgame_table.png",
+   "scene": "game/game_end_stats_update",
+   "note": "end-game table idle (empty), Re-Try / Quit",
+   "state": {
+    "frame": 3156,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 18,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_end_stats_update",
+    "lightning": true,
+    "camera": [
+     66523,
+     -2563
+    ]
+   }
+  },
+  {
+   "file": "51_endgame_quit_pressed.png",
+   "scene": "game/game_end_move_to_mainmenu",
+   "note": "Quit pressed: table out, back to main",
+   "state": {
+    "frame": 3174,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 21,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      10.331,
+      10.331,
+      10.331,
+      10.331
+     ],
+     "flicker": true,
+     "zoom": 0.7
+    },
+    "director": "game",
+    "gamelogic": "game_end_move_to_mainmenu",
+    "lightning": true,
+    "camera": [
+     67117,
+     -2616
+    ]
+   }
+  },
+  {
+   "file": "52_mainmenu_after_game.png",
+   "scene": "main/main",
+   "note": "main menu after a game (shockwave stays GAMEONLY, Q22)",
+   "state": {
+    "frame": 3265,
+    "screen": "main",
+    "fx": {
+     "crt": true,
+     "shockwave": true,
+     "shockwaveTarget": "GAMEONLY",
+     "shockwavesLive": 23,
+     "blur": 0.5,
+     "colourFx_NEG_GRAY_COL_PIX": [
+      0,
+      1,
+      0,
+      0
+     ],
+     "transitioning": false,
+     "transitionPct": null,
+     "transitionTarget": null,
+     "targetBlur": null,
+     "basePPColour": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "flicker": false,
+     "zoom": 0.7
+    },
+    "director": "main",
+    "lightning": false,
+    "camera": [
+     70153,
+     -2833
+    ]
+   }
+  }
+ ],
+ "inputLog": [
+  {
+   "frame": 1,
+   "type": "mousemove",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2,
+   "type": "mousemove",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 485,
+   "type": "mousemove",
+   "x": 197,
+   "y": 412
+  },
+  {
+   "frame": 485,
+   "type": "mousedown",
+   "x": 197,
+   "y": 412
+  },
+  {
+   "frame": 486,
+   "type": "mousemove",
+   "x": 197,
+   "y": 412
+  },
+  {
+   "frame": 486,
+   "type": "mouseup",
+   "x": 197,
+   "y": 412
+  },
+  {
+   "frame": 609,
+   "type": "mousemove",
+   "x": 197,
+   "y": 530
+  },
+  {
+   "frame": 609,
+   "type": "mousedown",
+   "x": 197,
+   "y": 530
+  },
+  {
+   "frame": 610,
+   "type": "mousemove",
+   "x": 197,
+   "y": 530
+  },
+  {
+   "frame": 610,
+   "type": "mouseup",
+   "x": 197,
+   "y": 530
+  },
+  {
+   "frame": 733,
+   "type": "mousemove",
+   "x": 401,
+   "y": 373
+  },
+  {
+   "frame": 733,
+   "type": "mousedown",
+   "x": 401,
+   "y": 373
+  },
+  {
+   "frame": 734,
+   "type": "mousemove",
+   "x": 401,
+   "y": 373
+  },
+  {
+   "frame": 734,
+   "type": "mouseup",
+   "x": 401,
+   "y": 373
+  },
+  {
+   "frame": 1443,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1468,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1536,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1558,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1675,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1728,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1797,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1818,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1899,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1918,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 1988,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2010,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2107,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2126,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2230,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2248,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2317,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2358,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2405,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2419,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2534,
+   "type": "mousedown",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 2554,
+   "type": "mouseup",
+   "x": 400,
+   "y": 300
+  },
+  {
+   "frame": 3156,
+   "type": "mousedown",
+   "x": 197,
+   "y": 530
+  },
+  {
+   "frame": 3157,
+   "type": "mouseup",
+   "x": 197,
+   "y": 530
+  }
+ ],
+ "xhrLog": [
+  {
+   "frame": 819,
+   "url": "php/startsession.php?name=ref&password=x",
+   "reply": "K0001"
+  },
+  {
+   "frame": 2317,
+   "url": "php/ticksession.php?name=ref&password=x&key=K0001&score=999",
+   "reply": "K0002"
+  },
+  {
+   "frame": 2821,
+   "url": "php/endsession.php?name=ref&password=x&key=K0002&score=999",
+   "reply": "Success!"
+  }
+ ]
+}
