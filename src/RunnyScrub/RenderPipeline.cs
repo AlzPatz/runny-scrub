@@ -82,7 +82,10 @@ public struct PpUniforms
     /// <summary>The block's size in bytes; <c>CustomShaderSourceTests</c> checks it against Marshal.SizeOf.</summary>
     public const int SizeInBytes = 96;
 
-    /// <summary><c>uBaseColour</c> r g b a, unclamped (the lightning flicker goes up to ~14).</summary>
+    /// <summary>
+    /// <c>uBaseColour</c> r g b a, unclamped (the lightning flicker goes up to ~14), shaped by <see cref="FadeLook"/>:
+    /// rgb = Fade(k)·Dip(blend), a = Fade(k_a). At rest (base 1, blend 0) it is the raw base colour.
+    /// </summary>
     public Vector4 BaseColour;
 
     /// <summary><c>uMixColourCurrent</c>: the current state's colourise colour.</summary>
@@ -103,11 +106,18 @@ public struct PpUniforms
     /// </summary>
     public Vector4 Params;
 
-    /// <summary>The block for the step's <paramref name="s"/>; nothing is clamped.</summary>
+    /// <summary>
+    /// The block for the step's <paramref name="s"/>; nothing is clamped; the base colour's rgb and a are shaped by
+    /// <see cref="FadeLook"/> (<see cref="FadeLook.Fade"/> on each component, rgb also × <see cref="FadeLook.Dip"/> of
+    /// the blend).
+    /// </summary>
     public static PpUniforms From(RenderState s) => new()
     {
         BaseColour = new Vector4(
-            (float)s.BaseColour[0], (float)s.BaseColour[1], (float)s.BaseColour[2], (float)s.BaseColour[3]),
+            (float)(FadeLook.Fade(s.BaseColour[0]) * FadeLook.Dip(s.Blend)),
+            (float)(FadeLook.Fade(s.BaseColour[1]) * FadeLook.Dip(s.Blend)),
+            (float)(FadeLook.Fade(s.BaseColour[2]) * FadeLook.Dip(s.Blend)),
+            (float)FadeLook.Fade(s.BaseColour[3])),
         MixColourCurrent = ToVector(s.Current.MixColour),
         MixColourNext = ToVector(s.Target.MixColour),
         EffectsCurrent = ToVector(s.Current.Effects),
@@ -132,15 +142,27 @@ public struct CombineUniforms
 
     /// <summary>
     /// (blur = <see cref="RenderState.CombineBlur"/> (<c>graphics.js:1641-1649</c>, clamped and first-frame 0 by
-    /// Effects), tint flag 1 = on (<c>uBlurToggles[1]</c>, <c>effects.js:112</c>), 0, 0).
+    /// Effects), tint flag 1 = on (<c>uBlurToggles[1]</c>, <c>effects.js:112</c>), the <see cref="FadeLook"/> feedback
+    /// gain on the tap term (<see cref="FadeLook.FeedbackGain"/>, 1 at rest), 0).
     /// </summary>
     public Vector4 Params;
 
-    /// <summary>The block for the step's <paramref name="s"/>.</summary>
-    public static CombineUniforms From(RenderState s) => new()
+    /// <summary>
+    /// The block for the step's <paramref name="s"/>. The feedback gain is negative when the current or the target
+    /// colour state has NEG on, and reads the state's raw (unshaped) base alpha and its flicker flag.
+    /// </summary>
+    public static CombineUniforms From(RenderState s)
     {
-        Params = new Vector4((float)s.CombineBlur, s.Crt.BlurIsTint ? 1f : 0f, 0f, 0f),
-    };
+        var negative = s.Current.Effects[EffectsState.Negative] > 0.5 || s.Target.Effects[EffectsState.Negative] > 0.5;
+        return new CombineUniforms
+        {
+            Params = new Vector4(
+                (float)s.CombineBlur,
+                s.Crt.BlurIsTint ? 1f : 0f,
+                (float)FadeLook.FeedbackGain(negative, s.BaseColour[3], s.Flickering),
+                0f),
+        };
+    }
 }
 
 /// <summary>

@@ -217,6 +217,41 @@ public class CombineMathTests
     }
 
     [Fact]
+    public void Gain_ScalesOnlyTheTapTerm()
+    {
+        // Small values so nothing saturates: Step equals Shade.
+        var previous = Fill((x, y) => (0.05 * (x + 1), 0.05 * (y + 1), 0.02 * ((4 * x) + y), 0.5));
+        var current = Fill((x, y) => (0.1 * (x + 1), 0.1 * (y + 1), 0.3, 0.6));
+        const double b = 0.5;
+
+        var one = CombineMath.Step(current, previous, b, true, 1.0);
+        var omitted = CombineMath.Step(current, previous, b);
+        var half = CombineMath.Step(current, previous, b, true, 0.5);
+
+        for (var x = 0; x < Size; x++)
+        {
+            for (var y = 0; y < Size; y++)
+            {
+                // Omitting the gain is gain 1.
+                Assert.Equal(one[x, y], omitted[x, y]);
+                Assert.Equal(one[x, y], CombineMath.Shade(current, previous, x, y, b, true));
+
+                // out = taps + (1 − b)·current: with gain 0.5 the taps halve and the current term stays.
+                var n = current[x, y];
+                var rest = ((1 - b) * n.R, (1 - b) * n.G, (1 - b) * n.B, (1 - b) * n.A);
+                var o = one[x, y];
+                var expected = (
+                    (0.5 * (o.R - rest.Item1)) + rest.Item1,
+                    (0.5 * (o.G - rest.Item2)) + rest.Item2,
+                    (0.5 * (o.B - rest.Item3)) + rest.Item3,
+                    (0.5 * (o.A - rest.Item4)) + rest.Item4);
+                AssertColour(expected, half[x, y]);
+                AssertColour(expected, CombineMath.Shade(current, previous, x, y, b, true, 0.5));
+            }
+        }
+    }
+
+    [Fact]
     public void Step_RejectsDifferentSizes()
     {
         var a = new (double R, double G, double B, double A)[4, 4];

@@ -93,6 +93,7 @@ public sealed class SpriteBatch(IReadOnlyDictionary<string, BitmapFont> fonts)
     /// <summary>
     /// GUI sprite, from <c>requestDrawGUI</c>. Same arguments as <see cref="Draw"/>, but (x, y) is the centre in GUI
     /// pixels (top-left origin, y down) and a positive rotDeg looks clockwise, because the JS builds GUI corners y-down.
+    /// A translucent GUI tint (a &lt; 1) has its rgb multiplied by its alpha (<see cref="FadeLook"/> option B).
     /// </summary>
     public void DrawGui(
         string tex, float x, float y, float w, float h, float rotDeg, float depth,
@@ -101,6 +102,14 @@ public sealed class SpriteBatch(IReadOnlyDictionary<string, BitmapFont> fonts)
         if (!TryMakeTint(r, g, b, a, out var tint))
         {
             return;
+        }
+
+        // FadeLook option B (GUI only; decision 56e1bc8b, chosen by the operator): a translucent GUI sprite darkens its
+        // colour by its own alpha, the original's tint rule. Game sprites (Draw) and the full-screen passes keep the
+        // corrected alpha; TryMakeTint is unchanged.
+        if (tint.A < 1f)
+        {
+            tint = tint with { R = tint.R * tint.A, G = tint.G * tint.A, B = tint.B * tint.A };
         }
 
         var centre = CoordinateHelper.GuiToScreen(x, y);

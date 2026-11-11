@@ -15,7 +15,7 @@ layout(set = 1, binding = 1) uniform sampler Sampler_Previous;
 // std140; field names and order as the C# struct RunnyScrub.CombineUniforms (16 bytes).
 layout(set = 2, binding = 0) uniform Combine
 {
-    vec4 Params;  // (blur: RenderState.CombineBlur, already < 0.99999 and 0 on the first combining frame; tint flag > 0.5 = on; 0; 0)
+    vec4 Params;  // (blur: RenderState.CombineBlur, already < 0.99999 and 0 on the first combining frame; tint flag > 0.5 = on; FadeLook feedback gain, 1 at rest; 0)
 };
 
 layout(location = 0) in vec2 FTex;
@@ -41,6 +41,7 @@ void main()
     float blur = Params.x;
     float neg = 1.0 - blur;                 // combine.frag:27
     float multi = multi_one * blur;         // :28
+    multi *= Params.z;                      // FadeLook feedback gain (CombineMath)
 
     vec4 col = vec4(0.0, 0.0, 0.0, 0.0);    // :34-44, the JS tap order
     col += old(FTex + divx);

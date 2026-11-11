@@ -4,7 +4,7 @@ namespace RunnyScrub.Graphics;
 /// The CPU twin of <c>Shaders/combine.glsl</c>: the frame-feedback blur of <c>combine.frag:26-77</c>, in doubles, with
 /// no GPU. The one formula, which the shader cites:
 /// <code>
-/// col    = ( sum_{k=1..8} prev[clamp(x+dx_k), clamp(y+dy_k)] ) * (1/8) * b     taps (dx,dy) in the JS order :37-44:
+/// col    = ( sum_{k=1..8} prev[clamp(x+dx_k), clamp(y+dy_k)] ) * (1/8) * b * gain   taps (dx,dy) in the JS order :37-44:
 ///                                                                             (+1,0) (-1,0) (0,+1) (0,-1) (+1,+1) (+1,-1) (-1,+1) (-1,-1)
 ///          * tint(1.05, 0.95, 0.85, 1.0)   if tint is on (:71-73; CrtParameters.BlurIsTint)
 /// out    = col + (1 - b) * new[x, y]                                           (:76); no clamp here (as PpMath)
@@ -13,7 +13,8 @@ namespace RunnyScrub.Graphics;
 /// </code>
 /// <para>
 /// <c>b</c> is <c>RenderState.CombineBlur</c>: already clamped below 0.99999 and 0 on the first combining step by
-/// <c>Effects</c> (<c>graphics.js:1641-1649</c>). rgb is never multiplied by alpha (<see cref="Model"/> =
+/// <c>Effects</c> (<c>graphics.js:1641-1649</c>). <c>gain</c> is the <see cref="FadeLook.FeedbackGain"/> of the step
+/// (<c>CombineUniforms.Params.z</c>, 1 at rest); it scales only the tap term. rgb is never multiplied by alpha (<see cref="Model"/> =
 /// <see cref="PpMath.Model"/> = <see cref="AlphaModel.Correct"/>, Q27); alpha goes through the same sum (tint.a = 1).
 /// </para>
 /// <para>
@@ -62,7 +63,8 @@ public static class CombineMath
     /// <summary>
     /// The unclamped <c>fragColor</c> of one texel (class doc, <c>out</c>): the eight clamped taps of
     /// <paramref name="previous"/> summed in <see cref="Ring"/> order, × <see cref="TapWeight"/> × <paramref name="blur"/>,
-    /// × <see cref="Tint"/> when <paramref name="tint"/>, + (1 − blur) × <paramref name="current"/>[x, y].
+    /// × <paramref name="gain"/> (the <see cref="FadeLook.FeedbackGain"/>), × <see cref="Tint"/> when
+    /// <paramref name="tint"/>, + (1 − blur) × <paramref name="current"/>[x, y].
     /// </summary>
     public static (double R, double G, double B, double A) Shade(
         (double R, double G, double B, double A)[,] current,
@@ -70,11 +72,12 @@ public static class CombineMath
         int x,
         int y,
         double blur,
-        bool tint)
+        bool tint,
+        double gain = 1.0)
     {
-        // combine.frag:27-28
+        // combine.frag:27-28, then the FadeLook gain (combine.glsl: multi *= Params.z)
         var neg = 1.0 - blur;
-        var multi = TapWeight * blur;
+        var multi = TapWeight * blur * gain;
 
         // :34-44
         double r = 0.0, g = 0.0, b = 0.0, a = 0.0;
@@ -109,14 +112,16 @@ public static class CombineMath
 
     /// <summary>
     /// One combine pass: <see cref="Shade"/> for every texel, each channel saturated to [0, 1] (the UNORM store into
-    /// alt[i]). <paramref name="blur"/> is <c>RenderState.CombineBlur</c>.
+    /// alt[i]). <paramref name="blur"/> is <c>RenderState.CombineBlur</c>, <paramref name="gain"/> the
+    /// <see cref="FadeLook.FeedbackGain"/> (<c>CombineUniforms.Params.z</c>).
     /// </summary>
     /// <exception cref="ArgumentException">The two images differ in size.</exception>
     public static (double R, double G, double B, double A)[,] Step(
         (double R, double G, double B, double A)[,] current,
         (double R, double G, double B, double A)[,] previous,
         double blur,
-        bool tint = true)
+        bool tint = true,
+        double gain = 1.0)
     {
         var w = current.GetLength(0);
         var h = current.GetLength(1);
@@ -130,7 +135,7 @@ public static class CombineMath
         {
             for (var y = 0; y < h; y++)
             {
-                var o = Shade(current, previous, x, y, blur, tint);
+                var o = Shade(current, previous, x, y, blur, tint, gain);
                 result[x, y] = (
                     Math.Clamp(o.R, 0.0, 1.0),
                     Math.Clamp(o.G, 0.0, 1.0),

@@ -112,4 +112,10 @@ public sealed record RenderState
     public required IReadOnlyList<LiveWave> Waves { get; init; }
 
     public required bool RenderGuiOverEffects { get; init; }
+
+    /// <summary>
+    /// The <c>isOverExposureFlickering</c> snapshot (<c>effects.js:61</c>); read by
+    /// <see cref="RunnyScrub.Graphics.FadeLook.FeedbackGain"/>.
+    /// </summary>
+    public required bool Flickering { get; init; }
 }

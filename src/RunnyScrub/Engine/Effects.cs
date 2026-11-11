@@ -460,6 +460,7 @@ public sealed class Effects
             Mode = Mode,
             Waves = waves,
             RenderGuiOverEffects = RenderGuiOverEffects,
+            Flickering = IsOverExposureFlickering,
         };
     }
 

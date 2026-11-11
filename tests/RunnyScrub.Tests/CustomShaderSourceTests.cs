@@ -146,7 +146,15 @@ public class CustomShaderSourceTests
         Assert.Equal((float)fx.State.PixellateDivX, u.Params.Y);
         Assert.Equal((float)fx.State.PixellateDivY, u.Params.Z);
         Assert.Equal(0f, u.Params.W);
-        Assert.Equal(new System.Numerics.Vector4(1f, 1f, 1f, 1f), u.BaseColour);
+        // FadeLook: base colour 1 mid-transition is dipped on rgb by the blend; alpha (Fade(1) = 1) is untouched.
+        Assert.True(fx.State.Blend > 0.0 && FadeLook.Dip(fx.State.Blend) < 1.0, $"blend {fx.State.Blend}");
+        var dip = (float)FadeLook.Dip(fx.State.Blend);
+        Assert.Equal(new System.Numerics.Vector4(dip, dip, dip, 1f), u.BaseColour);
+
+        // At rest (base 1, blend 0) the block is the raw base colour.
+        var rest = new Effects();
+        rest.Update();
+        Assert.Equal(new System.Numerics.Vector4(1f, 1f, 1f, 1f), PpUniforms.From(rest.State).BaseColour);
     }
 
     [Fact]
@@ -164,6 +172,12 @@ public class CustomShaderSourceTests
         Assert.Contains("vec4(1.05, 0.95, 0.85, 1.0)", text);
         Assert.Contains("1.0 / 8.0", text);
         Assert.Contains("neg * current", text);
+        // The FadeLook feedback gain scales the tap weight, right after combine.frag:28.
+        Assert.Contains("multi *= Params.z;", text);
+        Assert.True(
+            text.IndexOf("multi *= Params.z;", StringComparison.Ordinal)
+                > text.IndexOf("float multi = multi_one * blur;", StringComparison.Ordinal),
+            "multi *= Params.z must follow float multi = multi_one * blur;");
         // The eight taps of combine.frag:37-44, in the JS order.
         var last = -1;
         foreach (var tap in new[]
@@ -185,12 +199,28 @@ public class CustomShaderSourceTests
         // From on a real state: the first combining step has blur 0 (graphics.js:1647-1649), the next the live 0.6.
         var fx = new Effects();
         fx.Update();
-        Assert.Equal(new System.Numerics.Vector4(0f, 1f, 0f, 0f), CombineUniforms.From(fx.State).Params);
+        // At rest the FadeLook feedback gain .z is 1.
+        Assert.Equal(new System.Numerics.Vector4(0f, 1f, 1f, 0f), CombineUniforms.From(fx.State).Params);
+        Assert.False(fx.State.Flickering);
         fx.Update();
         var u = CombineUniforms.From(fx.State);
         Assert.Equal(0.6f, u.Params.X);
         Assert.Equal((float)fx.State.CombineBlur, u.Params.X);
         Assert.Equal(1f, u.Params.Y);
+        Assert.Equal(1f, u.Params.Z);
+
+        // A faded base alpha 0.5 (no flicker, no NEG): k³ on the raw alpha.
+        var faded = new Effects();
+        faded.SetBasePostProcessColour(0.5, 0.5, 0.5, 0.5);
+        faded.Update();
+        Assert.False(faded.State.Flickering);
+        Assert.Equal(0.125f, CombineUniforms.From(faded.State).Params.Z);
+
+        // MainScreenStart: NEG in the current state, base 1 → the negative gain alone.
+        var neg = new Effects();
+        EffectsController.Trigger(neg, EffectsPreset.MainScreenStart);
+        neg.Update();
+        Assert.Equal(0.95f, CombineUniforms.From(neg.State).Params.Z);
     }
 
     [Fact]

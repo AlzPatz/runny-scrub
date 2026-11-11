@@ -128,5 +128,5 @@ comments where it applies. The list starts from the P0 survey's known bugs (Q1�
 | Q24 | `character.js:353` | bitwise `&` in a boolean test | ported as `&&` (same result) |
 | Q25 | `director.js:1316` | `checkAndSetButtons` skipped on `highscore_out → main` | fixed: run there too |
 | Q26 | `platformbuilder.js:585` | the "random" trend reads the never-set `working_randdrection` | fixed: one `WorkingRandDirection` field |
-| Q27 | canvas + blend | double-premultiplied alpha | fixed: correct straight alpha (`AlphaModel.Correct`; expected difference E1) |
-| Q28 | `ppMax.frag:232-241` | the colour transition's b² alpha-over | a lerp (A5; expected difference E3) |
+| Q27 | canvas + blend | double-premultiplied alpha | fixed: correct straight alpha (`AlphaModel.Correct`; expected difference E1); FadeLook: the fade, cross-fade and translucent-GUI look are matched by shaping the fade inputs (`FadeLook`), the alpha model unchanged; translucent GUI sprites darken their colour by their own alpha (option B) |
+| Q28 | `ppMax.frag:232-241` | the colour transition's b² alpha-over | a lerp (A5; expected difference E3); FadeLook dips the base colour mid-transition (`FadeLook.Dip`), the lerp unchanged |

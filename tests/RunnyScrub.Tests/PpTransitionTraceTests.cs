@@ -16,7 +16,9 @@ namespace RunnyScrub.Tests;
 /// <c>trace/trace.jsonl</c> lines 190 and 229; repo copies <c>reference/p0/</c>). The trace's colourFx
 /// (NEG, GRAY, COL, PIX) [1,0,1,1] reaches EffectsCurrent, the target [0,1,0,0] EffectsNext, the blend Params.x, the
 /// live pixellate divisions (<c>effects.js:523-524</c>, 4 → 400 and 3 → 300) Params.y/z, and the lightning flicker's
-/// base colour 7.5 BaseColour unclamped (<c>graphics.js:1481-1488</c>, <c>ppMax.frag:104-163</c>).
+/// base colour 7.5 BaseColour unclamped (<c>graphics.js:1481-1488</c>, <c>ppMax.frag:104-163</c>), shaped by
+/// <see cref="FadeLook"/>: alpha Fade(7.5) = 7.5, rgb 7.5·Dip(blend) ≈ 6.424 in shot 09; rgb Dip(0.511) ≈ 0.5 in shot
+/// 10. The flicker flag reaches <see cref="RenderState.Flickering"/>.
 /// </summary>
 public class PpTransitionTraceTests
 {
@@ -222,7 +224,21 @@ public class PpTransitionTraceTests
             // shockwaveTarget ALL with no live wave: no GAMEONLY wave in pp.
             Assert.Equal(0f, u.Params.W);
 
-            Assert.Equal(ToVector(shot.BasePP), u.BaseColour);
+            // FadeLook: the reference base colour shaped as Fade(k)·Dip(blend) on rgb and Fade(k_a) on alpha. 1e-5
+            // relative absorbs only the float cast (the port's base colour equals the manifest's 7.5 / 1.0 as floats).
+            var dip = FadeLook.Dip(state.Blend);
+            var expected = new[]
+            {
+                FadeLook.Fade(shot.BasePP[0]) * dip, FadeLook.Fade(shot.BasePP[1]) * dip,
+                FadeLook.Fade(shot.BasePP[2]) * dip, FadeLook.Fade(shot.BasePP[3]),
+            };
+            var actual = new[] { u.BaseColour.X, u.BaseColour.Y, u.BaseColour.Z, u.BaseColour.W };
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.True(
+                    Math.Abs(actual[i] - expected[i]) <= 1e-5 * Math.Max(1.0, Math.Abs(expected[i])),
+                    $"tick {shot.Frame}: BaseColour[{i}] {actual[i]} vs {expected[i]}");
+            }
         }
 
         // Shot 09: the divisions near 4 + 0.078·396 and 3 + 0.078·297 (1.0: a 0.002 blend error is 0.8 divisions).
@@ -230,11 +246,28 @@ public class PpTransitionTraceTests
         Assert.True(Math.Abs(u09.Params.Y - (4.0 + (0.078 * 396.0))) <= 1.0, $"divX {u09.Params.Y}");
         Assert.True(Math.Abs(u09.Params.Z - (3.0 + (0.078 * 297.0))) <= 1.0, $"divY {u09.Params.Z}");
 
-        // The flicker reaches the block unclamped (each component > 1); off in shot 10.
-        Assert.Equal(new Vector4(7.5f, 7.5f, 7.5f, 7.5f), u09.BaseColour);
-        Assert.True(
-            u09.BaseColour.X > 1f && u09.BaseColour.Y > 1f && u09.BaseColour.Z > 1f && u09.BaseColour.W > 1f);
-        Assert.Equal(new Vector4(1f, 1f, 1f, 1f), PpUniforms.From(states[Shot10Tick]).BaseColour);
+        // The flicker reaches the block unclamped: alpha 7.5 (Fade leaves k > 1), rgb 7.5·Dip(0.078) ≈ 6.424, each
+        // still > 1. 0.05 covers the trace's 3-decimal blend rounding (a 0.002 blend error moves Dip by ~0.0034,
+        // rgb by ~0.026).
+        Assert.Equal(7.5f, u09.BaseColour.W);
+        foreach (var c in new[] { u09.BaseColour.X, u09.BaseColour.Y, u09.BaseColour.Z })
+        {
+            Assert.True(Math.Abs(c - 6.424) <= 0.05, $"shot 09 rgb {c}");
+            Assert.True(c > 1f, $"shot 09 rgb {c}");
+        }
+
+        // Shot 10: no flicker, base 1, mid-blend dip Dip(0.511) ≈ 0.5 on rgb (0.01: a 0.002 blend error moves Dip by
+        // < 1e-4), alpha 1.
+        var u10 = PpUniforms.From(states[Shot10Tick]);
+        Assert.Equal(1f, u10.BaseColour.W);
+        foreach (var c in new[] { u10.BaseColour.X, u10.BaseColour.Y, u10.BaseColour.Z })
+        {
+            Assert.True(Math.Abs(c - 0.5) <= 0.01, $"shot 10 rgb {c}");
+        }
+
+        // The manifest's flicker flags reach RenderState.Flickering (read by FadeLook.FeedbackGain).
+        Assert.True(states[Shot09Tick].Flickering);
+        Assert.False(states[Shot10Tick].Flickering);
 
         // The shader reads the block as above: pixellate gated on the state's PIX flag with Params.y/z, the current
         // state shaded with its own flags and colour, the transition a mix() (not the alpha-over), then x BaseColour.
