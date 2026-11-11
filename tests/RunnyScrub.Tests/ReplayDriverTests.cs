@@ -47,6 +47,49 @@ public class ReplayDriverTests
     }
 
     [Fact]
+    public void OriginalRuns_CarryNoGameplayTuning()
+    {
+        Assert.Null(GameRunTraceTests.RecordedSubmission.GameplayTuning);
+        Assert.Null(GameRunTraceTests.RecordedSubmissionAtGameStep.GameplayTuning);
+    }
+
+    [Fact]
+    public void HalfLongJumpGravRun_ReplaysExactly_WithItsGameplayTuning()
+    {
+        var s = GameRunTraceTests.RecordedSubmissionAtHalfLongJumpGrav;
+        Assert.NotNull(s.GameplayTuning);
+        Assert.Equal(0.5, s.GameplayTuning!.LongJumpGravFactor);
+
+        var r = ReplayDriver.Replay(s, Directors.Measure());
+
+        Assert.NotNull(r);
+        Assert.Equal(s.Steps, r!.Steps);
+        Assert.Equal(s.Score, r.Score);
+        Assert.Equal(s.Platforms, r.Platforms);
+        Assert.Equal(s.Seconds, r.Seconds);
+        Assert.Equal(s.Distance, r.Distance);
+    }
+
+    [Fact]
+    public void HalfLongJumpGravRun_WithoutItsGameplayTuning_ReplaysDifferently()
+    {
+        var s = GameRunTraceTests.RecordedSubmissionAtHalfLongJumpGrav;
+        var stripped = new ScoreSubmission
+        {
+            RunSeed = s.RunSeed,
+            PlatformSnapshot = s.PlatformSnapshot?.DeepClone(),
+            InputLog = new InputLog { Data = s.InputLog.Data },
+            GameplayTuning = null,
+        };
+
+        var r = ReplayDriver.Replay(stripped, Directors.Measure());
+
+        Assert.True(
+            r is null || r.Steps != s.Steps || r.Score != s.Score,
+            $"without gameplayTuning the replay still came to {s.Steps} steps, score {s.Score}");
+    }
+
+    [Fact]
     public void FlippingOneHeldBit_ChangesTheDeathStepOrTheScore()
     {
         AssertFlippingOneHeldBitChangesTheRun(GameRunTraceTests.RecordedSubmission);

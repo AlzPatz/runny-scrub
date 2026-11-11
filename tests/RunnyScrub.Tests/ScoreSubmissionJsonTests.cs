@@ -72,6 +72,46 @@ public class ScoreSubmissionJsonTests
     }
 
     [Fact]
+    public void OriginalGameplay_HasNoGameplayTuningKey()
+    {
+        var s = Sample();
+        Assert.Null(s.GameplayTuning);
+        var json = JsonSerializer.Serialize(s, ScoreJson.Options);
+        Assert.DoesNotContain("gameplayTuning", json);
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal(13, doc.RootElement.EnumerateObject().Count());
+        Assert.Equal("inputLog", doc.RootElement.EnumerateObject().Last().Name);
+    }
+
+    [Fact]
+    public void TunedGameplay_AddsGameplayTuningLast_AndRoundTrips_SchemaStaysOne()
+    {
+        var a = Sample();
+        a.GameplayTuning = new GameplayTuning { LongJumpGravFactor = 0.5 };
+        var json = JsonSerializer.Serialize(a, ScoreJson.Options);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        string[] expected =
+        [
+            "schema", "gameVersion", "installToken", "name", "score", "distance", "seconds", "platforms", "runSeed",
+            "startedAtUtc", "steps", "platformSnapshot", "inputLog", "gameplayTuning",
+        ];
+        Assert.Equal(expected, root.EnumerateObject().Select(p => p.Name).ToArray());
+        var tuning = root.GetProperty("gameplayTuning");
+        Assert.Equal(new[] { "longJumpGravFactor" }, tuning.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(0.5, tuning.GetProperty("longJumpGravFactor").GetDouble());
+        Assert.Equal(1, root.GetProperty("schema").GetInt32());
+        Assert.Equal(1, ScoreSubmission.CurrentSchema);
+
+        var b = JsonSerializer.Deserialize<ScoreSubmission>(json, ScoreJson.Options);
+        Assert.NotNull(b);
+        Assert.NotNull(b.GameplayTuning);
+        Assert.Equal(0.5, b.GameplayTuning.LongJumpGravFactor);
+        Assert.Equal(json, JsonSerializer.Serialize(b, ScoreJson.Options));
+    }
+
+    [Fact]
     public void NewSubmission_DefaultsToSchemaOneAndTheRleEncoding()
     {
         var s = new ScoreSubmission();

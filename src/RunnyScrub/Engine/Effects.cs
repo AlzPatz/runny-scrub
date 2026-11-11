@@ -124,6 +124,13 @@ public sealed class Effects
     public int NumActiveShockWaves => _swavNumActive;
 
     /// <summary>
+    /// How much the GRAYSCALE effect replaces the colour with its luma (<see cref="Tuning.GrayscaleAmount"/>): 1 =
+    /// full, today's look; set once at start-up. Copied into <see cref="RenderState.GrayscaleAmount"/> each step. The
+    /// toggle and its fade-in are unchanged.
+    /// </summary>
+    public double GrayscaleAmount { get; set; } = 1.0;
+
+    /// <summary>
     /// <c>setBlur</c> (<c>effects.js:187-201</c>): clamps to [0, 1] and sets the current state with that blur, which
     /// also ends any transition. Q4 fixed: the JS passed <c>effectState_Init.movie</c> (undefined, <c>:196</c>); the
     /// port passes the init state's <c>oldmovie</c>.
@@ -461,6 +468,7 @@ public sealed class Effects
             Waves = waves,
             RenderGuiOverEffects = RenderGuiOverEffects,
             Flickering = IsOverExposureFlickering,
+            GrayscaleAmount = GrayscaleAmount,
         };
     }
 

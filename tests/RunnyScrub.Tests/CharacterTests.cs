@@ -13,9 +13,9 @@ public class CharacterTests
     private static readonly double Dt = FixedStepClock.StepSeconds;
 
     /// <summary>A character on one long platform (slot 0, top 0, x −100 000..100 000), standing on it at x 0.</summary>
-    private static (Character C, PlatformBuilder P, MainWorld W) OnLongPlatform()
+    private static (Character C, PlatformBuilder P, MainWorld W) OnLongPlatform(Tuning? tuning = null)
     {
-        var world = new MainWorld { CharacterSpeedTarget = MainWorld.CharacterSpeedBase };
+        var world = new MainWorld { CharacterSpeedTarget = MainWorld.CharacterSpeedBase, Tuning = tuning ?? Tuning.Original };
         var platforms = new PlatformBuilder(world, Directors.Create());
         for (var i = 0; i < MainWorld.PlatformMaxNumber; i++)
         {
@@ -72,9 +72,9 @@ public class CharacterTests
     }
 
     /// <summary>Steps a fresh runner at top speed through one jump; returns the apex height above the start.</summary>
-    private static double Apex(Func<int, bool> heldOnStep)
+    private static double Apex(Func<int, bool> heldOnStep, Tuning? tuning = null)
     {
-        var (c, _, _) = OnLongPlatform();
+        var (c, _, _) = OnLongPlatform(tuning);
         c.State = "running";
         c.SpeedX = MainWorld.CharacterSpeedBase;
         var y0 = c.PositionY;
@@ -151,6 +151,23 @@ public class CharacterTests
         // Sanity: about 400²/(2·420) ≈ 190 against 400²/(2·1400) ≈ 57.
         Assert.InRange(longApex, 180.0, 200.0);
         Assert.InRange(tapApex, 52.0, 62.0);
+    }
+
+    [Fact]
+    public void LongJumpApex_FollowsTheTuningsGravityFactor()
+    {
+        Func<int, bool> longJump = _ => true;
+
+        // A fully held jump peaks near v²/(2·g·factor); the stepped Euler loses about v·dt/2 ≈ 3.3 px.
+        var at03 = Apex(longJump);
+        var at05 = Apex(longJump, Tuning.Original with { LongJumpGravFactor = 0.5 });
+        Assert.Equal(400.0 * 400.0 / (2.0 * 1400.0 * 0.3), 190.476, 3);
+        Assert.InRange(at03, 190.476 - 5.0, 190.476 + 5.0);
+        Assert.Equal(400.0 * 400.0 / (2.0 * 1400.0 * 0.5), 114.286, 3);
+        Assert.InRange(at05, 114.286 - 5.0, 114.286 + 5.0);
+
+        // The default tuning (Original) is the const: the same apex as with an explicit Original.
+        Assert.Equal(at03, Apex(longJump, Tuning.Original));
     }
 
     [Fact]

@@ -160,6 +160,30 @@ public sealed class WorldEnvironment
     /// <summary>The stream every <c>Math.random</c> here draws from: the global stream (A3).</summary>
     public IRandomSource Rng { get; set; } = null!;
 
+    private Tuning _tuning = Tuning.Original;
+
+    // The per-step chance of a bolt when LightningMeanSeconds is set; NaN (unused) when it is null.
+    private double _lightningChance = double.NaN;
+
+    /// <summary>
+    /// The tuning profile; only <see cref="Tuning.LightningMeanSeconds"/> is read here. null (Original) keeps the
+    /// original roll, <c>RndLightning &lt; StormIntensity * LightningProb</c>, on the same code path. A number makes the
+    /// per-step chance 1 − exp(−step/mean), computed once here, so the idle gap (one bolt's end to the next start) is
+    /// memoryless with that mean. Bolts last 0.375–0.75 s (LightningDuration · StormIntensity · (0.5..1)) and one bolt
+    /// runs at a time, so with mean 6.4 s bolts start about every 7 s on average.
+    /// </summary>
+    public Tuning Tuning
+    {
+        get => _tuning;
+        init
+        {
+            _tuning = value;
+            _lightningChance = value.LightningMeanSeconds is { } mean
+                ? 1.0 - Math.Exp(-(double)FixedStepClock.StepSeconds / mean)
+                : double.NaN;
+        }
+    }
+
     /// <summary><c>lightningActive</c> (<c>:13</c>).</summary>
     public bool LightningActive { get; private set; }
 
@@ -218,14 +242,20 @@ public sealed class WorldEnvironment
         }
     }
 
-    /// <summary><c>update_storm</c> (<c>environment.js:156-185</c>), with the JS's clamp-then-compare.</summary>
+    /// <summary>
+    /// <c>update_storm</c> (<c>environment.js:156-185</c>), with the JS's clamp-then-compare. Exactly one draw per idle
+    /// step; the trigger compares it against the original chance or the tuning's time-based one (<see cref="Tuning"/>).
+    /// </summary>
     private void UpdateStorm()
     {
         if (!LightningActive)
         {
             // :158
             RndLightning = Rng.NextDouble();
-            if (RndLightning < StormIntensity * LightningProb)
+            var triggered = _tuning.LightningMeanSeconds is null
+                ? RndLightning < StormIntensity * LightningProb
+                : RndLightning < _lightningChance;
+            if (triggered)
             {
                 // :160-165 trigger the lightning effect
                 LightningActive = true;
@@ -367,8 +397,12 @@ public sealed class WorldEnvironment
     }
 
     /// <summary>
-    /// <c>sortFracs</c> (<c>environment.js:309-323</c>), literally: called with num − 1 (<c>:357</c>), so it sorts
-    /// indices 1 … num − 2, with <c>&gt;=</c>.
+    /// <c>sortFracs</c> (<c>environment.js:309-323</c>): called with num − 1 (<c>:357</c>), so it sorts
+    /// indices 1 … num − 2. Deliberate fix Q29: the JS swaps on <c>&gt;=</c> (<c>:315</c>), so two equal adjacent
+    /// fractions (Float32 storage rounds close draws together; the 0/1 → 0.5 replacement makes duplicates) swap
+    /// forever and the bolt hangs. The port swaps on <c>&gt;</c>: swapping equal values leaves the array unchanged,
+    /// so every case that ended before gives the same result; <see cref="CheckAndReTryFracs"/> then redraws the
+    /// equal neighbour (gap 0 &lt; delta).
     /// </summary>
     private void SortFracs(int num)
     {
@@ -377,7 +411,7 @@ public sealed class WorldEnvironment
             _sortPass = true;
             for (var s = 1; s < num - 1; s++)
             {
-                if (Get(_segFracs, s) >= Get(_segFracs, s + 1))
+                if (Get(_segFracs, s) > Get(_segFracs, s + 1))
                 {
                     _sortPass = false;
                     var sortTemp = _segFracs[s + 1];

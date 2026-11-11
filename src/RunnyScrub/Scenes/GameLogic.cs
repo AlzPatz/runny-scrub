@@ -764,6 +764,10 @@ public sealed class GameLogic
             Steps = GameSteps,
             PlatformSnapshot = Snapshot?.ToJson(),
             InputLog = new InputLog { Data = _recorder.Encode() },
+            // Only when the gameplay differs from Original, so an Original run's submission is byte-identical.
+            GameplayTuning = _main.Tuning.IsGameplayOriginal
+                ? null
+                : new GameplayTuning { LongJumpGravFactor = _main.Tuning.LongJumpGravFactor },
         };
     }
 

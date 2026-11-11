@@ -175,9 +175,14 @@ public sealed class RunnyApp : IApplication
             Console.Error.WriteLine($"Score board unavailable, playing without it: {e.Message}");
         }
 
+        // The tuning profile (docs/tuning.md): Original in check runs and with RUNNY_TUNING=original, else Default
+        // overlaid by runny-tuning.json next to the executable. The grey amount is set once, here.
+        var tuning = ChooseTuning(_window, Environment.GetEnvironmentVariables(), ReadTuningFile, Console.Error);
+        _effects.GrayscaleAmount = tuning.GrayscaleAmount;
+
         var recorder = new InputRecorder();
         _scenes = new SceneManager(CreateScenes(_sprites, _effects, _gameCamera, _random, _debug.Enabled, board, token,
-            recorder, playerName, savePlayerName));
+            recorder, playerName, savePlayerName, tuning));
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
         // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list. In capture runs
         // (lockstep) no step runs either while the last completed step has not been rendered, so the feedback advances
@@ -190,6 +195,54 @@ public sealed class RunnyApp : IApplication
         // graphics.update (sfx.update) after game.update every step (core.js:378-386).
         _loop.Effects = _effects.Update;
         ApplyDebugEffects(_effects, _debug.Enabled);
+    }
+
+    /// <summary>
+    /// Which tuning profile a run uses (docs/tuning.md), in order: a check run (<see cref="WindowSettings.CheckMode"/>)
+    /// gets <see cref="Tuning.Original"/> without calling <paramref name="readFile"/>; else RUNNY_TUNING=original
+    /// (<see cref="TuningSettings"/>) gets Original without calling it either; else <see cref="Tuning.Default"/>,
+    /// overlaid by the text <paramref name="readFile"/> returns (null: no file, silent) through
+    /// <see cref="TuningFile.Load"/>, whose rejections go to <paramref name="err"/>. Static and pure so it is tested
+    /// without a window.
+    /// </summary>
+    public static Tuning ChooseTuning(
+        WindowSettings window, System.Collections.IDictionary env, Func<string?> readFile, TextWriter err)
+    {
+        if (window.CheckMode)
+        {
+            return Tuning.Original;
+        }
+
+        if (TuningSettings.Parse(env).ForceOriginal)
+        {
+            return Tuning.Original;
+        }
+
+        var text = readFile();
+        return text is null ? Tuning.Default : TuningFile.Load(text, Tuning.Default, err);
+    }
+
+    /// <summary>
+    /// <c>runny-tuning.json</c> from <see cref="AppContext.BaseDirectory"/>: null when it doesn't exist (silent), its
+    /// text otherwise; a file that exists but can't be read is one stderr line and null. Never writes.
+    /// </summary>
+    private static string? ReadTuningFile()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, TuningFile.FileName);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"{TuningFile.FileName} not read, using the defaults: {e.Message}");
+            return null;
+        }
     }
 
     /// <summary>
@@ -213,7 +266,8 @@ public sealed class RunnyApp : IApplication
     /// (current at start), then the game's screens, so Tab cycles into the game. <paramref name="random"/> is the
     /// global stream the game's screens draw from. <paramref name="scoreBoard"/>, <paramref name="installToken"/> and
     /// <paramref name="recorder"/> go to the game logic (<see cref="RunnyGame.Create"/>), <paramref name="playerName"/>
-    /// and <paramref name="savePlayerName"/> to the director's name entry.
+    /// and <paramref name="savePlayerName"/> to the director's name entry. <paramref name="tuning"/> goes to the main
+    /// screen's world (null: <see cref="Tuning.Original"/>).
     /// </summary>
     public static IReadOnlyList<IScene> CreateScenes(
         SpriteBatch sprites,
@@ -225,10 +279,11 @@ public sealed class RunnyApp : IApplication
         string installToken = "",
         InputRecorder? recorder = null,
         string? playerName = null,
-        Action<string>? savePlayerName = null)
+        Action<string>? savePlayerName = null,
+        Tuning? tuning = null)
     {
         var game = RunnyGame.Create(effects, camera, random, sprites, scoreBoard, installToken, recorder, playerName,
-            savePlayerName);
+            savePlayerName, tuning);
         if (includeDebugScenes)
         {
             return new IScene[] { new SmokeScene(sprites) }.Concat(game).ToArray();

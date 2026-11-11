@@ -13,7 +13,7 @@ layout(set = 0, binding = 1) uniform sampler Sampler_Source;
 layout(set = 1, binding = 0) uniform texture2D Texture_Wave;
 layout(set = 1, binding = 1) uniform sampler Sampler_Wave;
 
-// std140; field names and order as the C# struct RunnyScrub.PpUniforms (96 bytes).
+// std140; field names and order as the C# struct RunnyScrub.PpUniforms (112 bytes).
 layout(set = 2, binding = 0) uniform Pp
 {
     vec4 BaseColour;        // basic.uBaseColour, unclamped (the flicker goes up to ~14)
@@ -22,6 +22,7 @@ layout(set = 2, binding = 0) uniform Pp
     vec4 EffectsCurrent;    // basic.uEffectsCurrent (NEG, GRAY, COL, PIX): bvec4 -> float, > 0.5 = on
     vec4 EffectsNext;       // basic.uEffectsNext, as above
     vec4 Params;            // (uEffectsBlend, uPixellateDivisionsX, uPixellateDivisionsY, uShockWave flag)
+    vec4 Grayscale;         // (GrayscaleAmount, 0, 0, 0): 1 = full grayscale (the original), 0 = none
 };
 
 layout(location = 0) in vec2 FTex;
@@ -59,11 +60,19 @@ vec4 shade(vec2 uv, vec4 effects, vec4 mixColour)
         col = vec4(1.0 - col.r, 1.0 - col.g, 1.0 - col.b, col.a);
     }
 
-    // Grayscale (ppMax.frag:148-151): alpha kept.
+    // Grayscale (ppMax.frag:148-151): alpha kept, mixed toward the luma by Grayscale.x. At 1 (or above) the original
+    // assignment runs: mix may compile to an fma, which is not guaranteed exact at 1.
     if (effects.y > 0.5)
     {
         float gray = (0.3 * col.r) + (0.59 * col.g) + (0.11 * col.b);
-        col = vec4(gray, gray, gray, col.a);
+        if (Grayscale.x >= 1.0)
+        {
+            col = vec4(gray, gray, gray, col.a);
+        }
+        else
+        {
+            col = vec4(mix(col.rgb, vec3(gray), Grayscale.x), col.a);
+        }
     }
 
     return col;

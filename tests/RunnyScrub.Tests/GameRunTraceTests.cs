@@ -185,6 +185,45 @@ public class GameRunTraceTests
         return board;
     }
 
+    // The same real-loop run at the game's own step, with the long-jump gravity factor tuned to 0.5, made once.
+    private static readonly Lazy<FakeScoreBoard> HalfLongJumpGravBoard = new(RunAtHalfLongJumpGrav);
+
+    /// <summary>
+    /// The tuned-gameplay fixture: RUNNY_SEED 12345 and the manifest inputLog script as
+    /// <see cref="RecordedSubmissionAtGameStep"/>, with <c>Tuning.Original with { LongJumpGravFactor = 0.5 }</c>
+    /// through <see cref="RunnyGame.Create"/>. The first submission the fake board received.
+    /// </summary>
+    internal static ScoreSubmission RecordedSubmissionAtHalfLongJumpGrav => HalfLongJumpGravBoard.Value.Submissions.First();
+
+    private static FakeScoreBoard RunAtHalfLongJumpGrav()
+    {
+        var manifest = Manifest();
+        Effects fx = new();
+        GameCamera cam = new();
+        var rng = new CountingRandom(new Mulberry32(12345));
+        var board = new FakeScoreBoard(FakeBoardMode.Completed);
+        var list = RunnyGame.Create(fx, cam, rng, new SpriteBatch(GameFonts.Load(AppContext.BaseDirectory)), board, "ref",
+            tuning: Tuning.Original with { LongJumpGravFactor = 0.5 });
+        var main = Assert.IsType<MainScene>(list[2]);
+        Assert.Equal(0.5, main.World.Tuning.LongJumpGravFactor);
+        var scenes = new SceneManager(list);
+        scenes.Start();
+
+        var loop = new GameLoop(scenes, new SoundManager(new FakeSoundBackend()), cam, new StepInput([], Script(manifest)));
+        loop.Effects = fx.Update;
+        loop.OnInput = main.Recorder.Record;
+
+        // Shorter long jumps miss the recorded run's gaps and the script's inputs end, so the runner dies; the cap is
+        // far above the reference run's length (LastFrame) so a missing death fails here instead of looping.
+        while (board.Submissions.Count == 0)
+        {
+            Assert.True(loop.Tick < 12_000, "no submission within 12,000 ticks at long-jump gravity 0.5");
+            Assert.Equal(1, loop.Frame(1f / 60f, NoInput));
+        }
+
+        return board;
+    }
+
     private static Run RunReplay()
     {
         var manifest = Manifest();

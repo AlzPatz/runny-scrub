@@ -118,12 +118,12 @@ public class CustomShaderSourceTests
     [Fact]
     public void PpBlock_MatchesTheStruct()
     {
-        Assert.Equal(96, Marshal.SizeOf<PpUniforms>());
+        Assert.Equal(112, Marshal.SizeOf<PpUniforms>());
         Assert.Equal(PpUniforms.SizeInBytes, Marshal.SizeOf<PpUniforms>());
         Assert.Equal(0, Marshal.SizeOf<PpUniforms>() % 16);
 
         var text = ReadShader("pp");
-        AssertBlockMatchesStruct<PpUniforms>(text, "pp", 6);
+        AssertBlockMatchesStruct<PpUniforms>(text, "pp", 7);
 
         Assert.Contains("layout(set = 2, binding = 0) uniform Pp", text);
         Assert.Contains("Texture_Wave", text);
@@ -155,6 +155,40 @@ public class CustomShaderSourceTests
         var rest = new Effects();
         rest.Update();
         Assert.Equal(new System.Numerics.Vector4(1f, 1f, 1f, 1f), PpUniforms.From(rest.State).BaseColour);
+    }
+
+    [Fact]
+    public void PpBlock_GrayscaleAmount_IsTheSeventhField()
+    {
+        Assert.Equal(112, PpUniforms.SizeInBytes);
+        Assert.Equal(PpUniforms.SizeInBytes, Marshal.SizeOf<PpUniforms>());
+
+        var text = ReadShader("pp");
+        Assert.Contains("vec4 Grayscale;", text);
+        // Grayscale follows Params in the block.
+        Assert.True(
+            text.IndexOf("vec4 Grayscale;", StringComparison.Ordinal)
+                > text.IndexOf("vec4 Params;", StringComparison.Ordinal),
+            "vec4 Grayscale must follow vec4 Params");
+        Assert.Equal(96, Marshal.OffsetOf<PpUniforms>(nameof(PpUniforms.Grayscale)).ToInt32());
+        // The full replacement runs at amount >= 1, the mix below it.
+        Assert.Contains("if (Grayscale.x >= 1.0)", text);
+        Assert.Contains("mix(col.rgb, vec3(gray), Grayscale.x)", text);
+
+        // Default (1.0): today's look.
+        var fx = new Effects();
+        fx.Update();
+        Assert.Equal(1.0, fx.State.GrayscaleAmount);
+        var u = PpUniforms.From(fx.State);
+        Assert.Equal((float)fx.State.GrayscaleAmount, u.Grayscale.X);
+        Assert.Equal(new System.Numerics.Vector4(1f, 0f, 0f, 0f), u.Grayscale);
+
+        // A partial amount reaches the block.
+        var partial = new Effects { GrayscaleAmount = 0.25 };
+        partial.Update();
+        Assert.Equal(0.25, partial.State.GrayscaleAmount);
+        Assert.Equal((float)partial.State.GrayscaleAmount, PpUniforms.From(partial.State).Grayscale.X);
+        Assert.Equal(new System.Numerics.Vector4(0.25f, 0f, 0f, 0f), PpUniforms.From(partial.State).Grayscale);
     }
 
     [Fact]

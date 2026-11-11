@@ -17,7 +17,7 @@ public class WorldEnvironmentTests
     /// The camera at (0,0) with the main screen's 0.7 zoom, the platform builder's first platform (slot 0 = [0, 256],
     /// top 0) and shockwaves on.
     /// </summary>
-    private static World MakeWorld(IRandomSource rng)
+    private static World MakeWorld(IRandomSource rng, Tuning? tuning = null)
     {
         var director = Directors.Create();
         director.CameraFocusX = 0.0;
@@ -28,8 +28,168 @@ public class WorldEnvironmentTests
         platforms.Initialise();
         var fx = new Effects();
         fx.SetShockWaveActive(true);
-        var environment = new WorldEnvironment(director, platforms, fx) { Rng = rng };
+        var environment = new WorldEnvironment(director, platforms, fx) { Rng = rng, Tuning = tuning ?? Tuning.Original };
         return new World(director, platforms, fx, environment);
+    }
+
+    [Fact]
+    public void Lightning_DefaultsToTheOriginalRoll()
+    {
+        var environment = new WorldEnvironment(Directors.Create(), new PlatformBuilder(new MainWorld(), Directors.Create()), new Effects());
+        Assert.Same(Tuning.Original, environment.Tuning);
+        Assert.Null(environment.Tuning.LightningMeanSeconds);
+    }
+
+    /// <summary>
+    /// Lightning by time (Default, mean 6.4 s): the idle gap, from one bolt's end to the next start (the steps entered
+    /// idle, up to and including the triggering step), is memoryless with mean 6.4 s. Each seed runs the real
+    /// UpdateStorm for 1,000,000 steps with rain off; eight seeds are pooled (about 18,000 gaps) so the ticket's
+    /// tolerances sit at about 4 standard errors of the mean and 5 of the share, not at one seed's luck (one seed alone
+    /// gives about 2,300 gaps, where ±3 % on the mean is only about 1.4 standard errors).
+    /// </summary>
+    [Fact]
+    public void Lightning_MeanSeconds6Point4_IdleGapsAreMemorylessWithThatMean()
+    {
+        var gaps = new List<double>();
+        foreach (var seed in new uint[] { 1, 2, 3, 4, 5, 6, 7, 8 })
+        {
+            var env = MakeWorld(new Mulberry32(seed), Tuning.Default).Environment;
+            env.IsRaining = false;
+            Assert.Equal(6.4, env.Tuning.LightningMeanSeconds);
+
+            var idle = 0;
+            var sawBoltEnd = false;
+            for (var step = 0; step < 1_000_000; step++)
+            {
+                var wasIdle = !env.LightningActive;
+                env.Update();
+                if (!wasIdle)
+                {
+                    if (!env.LightningActive)
+                    {
+                        // A bolt ended this step: the next gap starts with the next step.
+                        sawBoltEnd = true;
+                        idle = 0;
+                    }
+
+                    continue;
+                }
+
+                idle++;
+                if (env.LightningActive)
+                {
+                    // Bolt started; the leading gap (before any bolt ended) is dropped.
+                    if (sawBoltEnd)
+                    {
+                        gaps.Add(idle * (double)FixedStepClock.StepSeconds);
+                    }
+
+                    idle = 0;
+                }
+            }
+        }
+
+        Assert.True(gaps.Count > 15_000, $"only {gaps.Count} gaps");
+        var mean = gaps.Average();
+        var sd = Math.Sqrt(gaps.Sum(g => (g - mean) * (g - mean)) / (gaps.Count - 1));
+        var under1 = gaps.Count(g => g < 1.0) / (double)gaps.Count;
+
+        // Ticket tolerances: mean 6.4 s ± 3 %, share under 1 s 1 - e^(-1/6.4) = 14.5 % ± 1.5 %, sd within 10 % of the
+        // mean (memoryless).
+        Assert.InRange(mean, 6.4 * 0.97, 6.4 * 1.03);
+        Assert.InRange(under1, 0.145 - 0.015, 0.145 + 0.015);
+        Assert.InRange(sd, mean * 0.9, mean * 1.1);
+    }
+
+    /// <summary>
+    /// Lightning with LightningMeanSeconds null (Original): exactly one draw per idle step that starts no bolt, and a
+    /// bolt starts exactly when RndLightning is below today's expression, over 100,000 steps; a second Original-roll
+    /// instance on the same seed draws the same count and triggers on the same steps.
+    /// </summary>
+    [Fact]
+    public void Lightning_NullMean_IsTodaysRoll_OneDrawPerIdleStep()
+    {
+        static (List<int> Triggers, int Calls) Run(Tuning tuning)
+        {
+            var rng = new CountingRandom(new Mulberry32(424242));
+            var env = MakeWorld(rng, tuning).Environment;
+            env.IsRaining = false;
+            var triggers = new List<int>();
+            for (var step = 0; step < 100_000; step++)
+            {
+                var wasIdle = !env.LightningActive;
+                var before = rng.Calls;
+                env.Update();
+                if (!wasIdle)
+                {
+                    continue;
+                }
+
+                // A copy of today's expression (environment.js:158-159).
+                var expected = env.RndLightning < (WorldEnvironment.StormIntensity * WorldEnvironment.LightningProb);
+                Assert.Equal(expected, env.LightningActive);
+                if (env.LightningActive)
+                {
+                    triggers.Add(step);
+                }
+                else
+                {
+                    Assert.Equal(before + 1, rng.Calls);
+                }
+            }
+
+            return (triggers, rng.Calls);
+        }
+
+        var original = Run(Tuning.Original);
+        var nullMean = Run(Tuning.Default with { LightningMeanSeconds = null, GrayscaleAmount = 1.0 });
+
+        // About 2 % of idle steps start a bolt.
+        Assert.True(original.Triggers.Count > 100, $"only {original.Triggers.Count} bolts");
+        Assert.Equal(original.Triggers, nullMean.Triggers);
+        Assert.Equal(original.Calls, nullMean.Calls);
+    }
+
+    /// <summary>
+    /// Q29: a bolt whose segment fractions hold equal neighbours still gets built. The JS's <c>sortFracs</c> swapped
+    /// equal values on <c>&gt;=</c> forever (the live game froze on such a bolt); the port swaps on <c>&gt;</c>.
+    /// The script: lightning roll 0 (a bolt starts), bolt time, bolt type, start x 0.5, end x cos(π/2) ≈ 0 off the
+    /// start, end y cos(π/2) ≈ 0 off the floor, segment count floor(0.99·20) = 19; then the first four fractions
+    /// 0.3, 0.3 (equal) and 0, 0 (both replaced by 0.5, equal). Every later draw comes from a seeded stream. The
+    /// generation runs on a worker so the old hang fails the test instead of stalling the suite.
+    /// </summary>
+    [Fact]
+    public async Task Lightning_EqualAdjacentFractions_BoltStillGetsBuilt()
+    {
+        var rng = new PrefixedRandom([0.0, 0.5, 0.5, 0.5, 0.25, 0.25, 0.99, 0.3, 0.3, 0.0, 0.0], new Mulberry32(777));
+        var environment = MakeWorld(rng).Environment;
+        environment.IsRaining = false;
+
+        var update = Task.Run(environment.Update, TestContext.Current.CancellationToken);
+        var finished = await Task.WhenAny(update, Task.Delay(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        Assert.True(finished == update, "the bolt generation never returned (sortFracs hang)");
+        await update;
+
+        Assert.Equal(0, rng.Remaining);
+        Assert.True(environment.LightningActive);
+        Assert.True(environment.Fcount >= 1);
+        Assert.True(environment.Pcount > 0);
+    }
+
+    /// <summary>A fixed prefix of values, then a seeded stream.</summary>
+    private sealed class PrefixedRandom(IEnumerable<double> prefix, Mulberry32 rest) : IRandomSource
+    {
+        private readonly Queue<double> _prefix = new(prefix);
+
+        public int Remaining => _prefix.Count;
+
+        public uint State
+        {
+            get => rest.State;
+            set => rest.State = value;
+        }
+
+        public double NextDouble() => _prefix.Count > 0 ? _prefix.Dequeue() : rest.NextDouble();
     }
 
     [Fact]

@@ -73,14 +73,14 @@ public struct CrtLitUniforms
 
 /// <summary>
 /// The pp shader's uniform block <c>Pp</c> (<c>Shaders/pp.glsl</c>, the ppMax <c>basic</c> struct of
-/// <c>ppMax.frag:24-34</c>): six vec4s, std140, 96 bytes (every field a whole 16-byte vec4, so the size is a multiple
-/// of 16). The formula that reads it is documented once in <see cref="PpMath"/>.
+/// <c>ppMax.frag:24-34</c>) plus the grayscale amount: seven vec4s, std140, 112 bytes (every field a whole 16-byte
+/// vec4, so the size is a multiple of 16). The formula that reads it is documented once in <see cref="PpMath"/>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct PpUniforms
 {
     /// <summary>The block's size in bytes; <c>CustomShaderSourceTests</c> checks it against Marshal.SizeOf.</summary>
-    public const int SizeInBytes = 96;
+    public const int SizeInBytes = 112;
 
     /// <summary>
     /// <c>uBaseColour</c> r g b a, unclamped (the lightning flicker goes up to ~14), shaped by <see cref="FadeLook"/>:
@@ -107,6 +107,11 @@ public struct PpUniforms
     public Vector4 Params;
 
     /// <summary>
+    /// <c>.X</c> = <see cref="RenderState.GrayscaleAmount"/> (1 = full grayscale, the original; 0 = none); the rest 0.
+    /// </summary>
+    public Vector4 Grayscale;
+
+    /// <summary>
     /// The block for the step's <paramref name="s"/>; nothing is clamped; the base colour's rgb and a are shaped by
     /// <see cref="FadeLook"/> (<see cref="FadeLook.Fade"/> on each component, rgb also × <see cref="FadeLook.Dip"/> of
     /// the blend).
@@ -125,6 +130,7 @@ public struct PpUniforms
         // .W is uShockWave (ppMax.frag:52): 1 exactly when a GAMEONLY wave is live, as the PostProcess pass's WithWave.
         Params = new Vector4(
             (float)s.Blend, (float)s.PixellateDivX, (float)s.PixellateDivY, PassPlanner.GameOnlyWave(s) ? 1f : 0f),
+        Grayscale = new Vector4((float)s.GrayscaleAmount, 0f, 0f, 0f),
     };
 
     private static Vector4 ToVector(double[] v) => new((float)v[0], (float)v[1], (float)v[2], (float)v[3]);

@@ -463,7 +463,8 @@ public sealed class Character
 
         if (State == "jumping" && (StateJump == "starting" || StateJump == "upwards") && JumpHeldInAir)
         {
-            SpeedY -= MainWorld.CharacterLongjumpgravfactor * MainWorld.Gravity * seconds;
+            // character_longjumpgravfactor, now the tuning's knob (Original: the const, 0.3)
+            SpeedY -= _main.Tuning.LongJumpGravFactor * MainWorld.Gravity * seconds;
         }
         else
         {

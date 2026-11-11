@@ -118,4 +118,10 @@ public sealed record RenderState
     /// <see cref="RunnyScrub.Graphics.FadeLook.FeedbackGain"/>.
     /// </summary>
     public required bool Flickering { get; init; }
+
+    /// <summary>
+    /// <see cref="Effects.GrayscaleAmount"/>: how much GRAYSCALE replaces the colour with its luma, 1 = full (today).
+    /// Not required, so a state built without it is today's look.
+    /// </summary>
+    public double GrayscaleAmount { get; init; } = 1.0;
 }

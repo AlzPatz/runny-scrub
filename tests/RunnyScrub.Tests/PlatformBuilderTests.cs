@@ -65,6 +65,33 @@ public class PlatformBuilderTests
     }
 
     [Fact]
+    public void MaxJumpPeak_FollowsTheTuningsGravityFactor()
+    {
+        // calculateInitJumpPeaks (:490-498) runs at each build; the factor is the tuning's, the one the runner reads.
+        var main = new MainWorld
+        {
+            DifficultyCurrentScalar = 0.3,
+            CharacterSpeedTarget = MainWorld.CharacterSpeedBase,
+            Tuning = Engine.Tuning.Original with { LongJumpGravFactor = 0.5 },
+        };
+        // No trend change, endpossible, width roll; spare draws in case the build takes more.
+        var builder = new PlatformBuilder(main, Directors.Create())
+        {
+            Rng = new ScriptedRandomSource([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
+        };
+        builder.Initialise();
+        builder.Update();
+
+        Assert.Equal(2, builder.NumActivePlatforms);
+        Assert.Equal(400.0 * 400.0 / (2.0 * 1400.0 * 0.5), builder.MaxjumpPeakY, 1e-9);
+
+        // Original: the const's peak.
+        var (original, _) = Create(0.5, 0.5, 0.5, 0.5);
+        original.Update();
+        Assert.Equal(400.0 * 400.0 / (2.0 * 1400.0 * MainWorld.CharacterLongJumpGravFactor), original.MaxjumpPeakY, 1e-9);
+    }
+
+    [Fact]
     public void FlatTrend_EndPossible_ThreeOrFourDraws()
     {
         // No trend change (:460 >= 0.009): flat, :533 endpossible, :718 width 80 + 0.01·620 = 86.2 < 128 -> no :771.

@@ -34,6 +34,10 @@ public sealed class MainScene : IScene
     /// <param name="recorder">The input recorder the game logic starts and stops; null makes a private one.</param>
     /// <param name="playerName">The saved player name (A6; null: none, so submissions say RUNNER).</param>
     /// <param name="savePlayerName">Called when the name entry's O.K. saves a new name; null keeps it in memory only.</param>
+    /// <param name="tuning">
+    /// The tuning profile for the world (long-jump gravity, read by the runner, builder and game logic) and the
+    /// environment (lightning timing); null is <see cref="Tuning.Original"/>.
+    /// </param>
     public MainScene(
         Effects fx,
         GameCamera camera,
@@ -43,12 +47,13 @@ public sealed class MainScene : IScene
         string installToken = "",
         InputRecorder? recorder = null,
         string? playerName = null,
-        Action<string>? savePlayerName = null)
+        Action<string>? savePlayerName = null,
+        Tuning? tuning = null)
     {
         _fx = fx;
         _camera = camera;
         // mainscreen.js:63-68, in the JS order
-        World = new MainWorld();
+        World = new MainWorld { Tuning = tuning ?? Tuning.Original };
         Director = new Director(fx, random, measure);
         // A6 name entry and View Champions (T15)
         Director.PlayerName = playerName;
@@ -58,7 +63,7 @@ public sealed class MainScene : IScene
         Scenary = new ScenaryBuilder(Director);
         Additional = new AdditionalScenary(Scenary, Director) { Rng = random };
         Character = new Character(World, Platforms);
-        Environment = new WorldEnvironment(Director, Platforms, _fx) { Rng = random };
+        Environment = new WorldEnvironment(Director, Platforms, _fx) { Rng = random, Tuning = World.Tuning };
         // director.js:4 (built inside the director in the JS; it needs the platform builder and character here)
         Recorder = recorder ?? new InputRecorder();
         GameLogic = new GameLogic(World, Director, Platforms, Character, Director.Server, random, scoreBoard,

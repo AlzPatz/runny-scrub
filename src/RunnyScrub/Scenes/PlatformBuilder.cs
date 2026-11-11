@@ -529,10 +529,13 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
         }
     }
 
-    /// <summary><c>calculateInitJumpPeaks</c> (<c>platformbuilder.js:490-498</c>).</summary>
+    /// <summary>
+    /// <c>calculateInitJumpPeaks</c> (<c>platformbuilder.js:490-498</c>). The long-jump gravity factor is the
+    /// tuning's (<see cref="Tuning.LongJumpGravFactor"/>, the same knob the runner reads).
+    /// </summary>
     private void CalculateInitJumpPeaks()
     {
-        WorkingJumpscaledgrav = MainWorld.Gravity * MainWorld.CharacterLongJumpGravFactor;
+        WorkingJumpscaledgrav = MainWorld.Gravity * main.Tuning.LongJumpGravFactor;
         WorkingTime2peakMin = MainWorld.CharacterJumpSpeed / MainWorld.Gravity;
         WorkingTime2peakMax = MainWorld.CharacterJumpSpeed / WorkingJumpscaledgrav;
         MinjumpPeakX = WorkingTime2peakMin * main.CharacterSpeedTarget;

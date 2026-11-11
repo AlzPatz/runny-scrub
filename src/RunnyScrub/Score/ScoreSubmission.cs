@@ -12,7 +12,12 @@ namespace RunnyScrub.Score;
 /// <remarks>
 /// Types the ticket left open (planner's choice, may be overridden): gameVersion a string, runSeed a uint (the
 /// reference runSeed 4058110442 exceeds int), startedAtUtc ISO-8601, and platformSnapshot an opaque JSON value whose
-/// shape the run ticket fixes. runSeed + platformSnapshot + inputLog are what a replay needs (A3).
+/// shape the run ticket fixes. runSeed + platformSnapshot + inputLog are what a replay needs (A3), plus
+/// gameplayTuning when present.
+/// The optional <c>gameplayTuning</c> key (last) is written only when a run's gameplay tuning differs from
+/// <see cref="Engine.Tuning.Original"/>, so an Original run's submission is byte-identical to before. The schema stays 1:
+/// the key is optional and absent for every Original run, so a reader of schema 1 that ignores unknown keys reads every
+/// submission it read before (docs/tuning.md).
 /// </remarks>
 public sealed class ScoreSubmission
 {
@@ -62,6 +67,21 @@ public sealed class ScoreSubmission
 
     [JsonPropertyOrder(12)]
     public InputLog InputLog { get; set; } = new();
+
+    /// <summary>
+    /// The run's gameplay tuning when it differs from <see cref="Engine.Tuning.Original"/>; null (and left out of the
+    /// json) otherwise. A replay needs it to reproduce the run (<see cref="ReplayDriver"/>).
+    /// </summary>
+    [JsonPropertyOrder(13)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GameplayTuning? GameplayTuning { get; set; }
+}
+
+/// <summary>The gameplay fields of a <see cref="Engine.Tuning"/> a submission carries.</summary>
+public sealed class GameplayTuning
+{
+    [JsonPropertyOrder(0)]
+    public double LongJumpGravFactor { get; set; }
 }
 
 /// <summary>The per-step left-held log, encoded by <see cref="InputLogCodec"/>.</summary>

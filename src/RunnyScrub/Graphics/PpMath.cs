@@ -10,7 +10,8 @@ namespace RunnyScrub.Graphics;
 /// col_s  = sample(uv_s)
 ///          × MixColour_s           if COLOURISE  (all four channels, :115-117, :187-189)
 ///          rgb → 1 − rgb           if NEGATIVE   (alpha kept, :120-122, :192-194)
-///          rgb → 0.3r+0.59g+0.11b  if GRAYSCALE  (alpha kept, :148-151, :220-223)
+///          rgb → mix(rgb, luma, amount) if GRAYSCALE  (alpha kept, luma = 0.3r+0.59g+0.11b, :148-151, :220-223;
+///                                  amount = GrayscaleAmount; at amount ≥ 1 the old assignment rgb → luma runs)
 /// out    = col_cur                              if Blend == 0  (:161-163)
 ///          col_cur·(1 − b) + col_next·b         otherwise: a lerp (Q28, A5), not the b² alpha-over of :232-241
 /// result = out × BaseColour                     component-wise, all four channels (:163, :241); no clamp anywhere
@@ -47,9 +48,11 @@ public static class PpMath
     /// <summary>
     /// One state's colour effects on a sample, in the JS order after the (UV-side) pixellate: colourise
     /// (<c>ppMax.frag:115-117</c>), negative (<c>:120-122</c>), grayscale (<c>:148-151</c>). A toggle is on above 0.5.
+    /// <paramref name="grayscaleAmount"/> mixes the grayscale toward the luma: at 1 or above the old assignment runs
+    /// (exactly today's result), at 0 the colour is unchanged.
     /// </summary>
     public static (double R, double G, double B, double A) ApplyEffects(
-        (double R, double G, double B, double A) col, EffectsState s)
+        (double R, double G, double B, double A) col, EffectsState s, double grayscaleAmount = 1.0)
     {
         var (r, g, b, a) = col;
 
@@ -71,9 +74,18 @@ public static class PpMath
         if (s.Effects[EffectsState.Grayscale] > 0.5)
         {
             var gray = (LumaWeights.R * r) + (LumaWeights.G * g) + (LumaWeights.B * b);
-            r = gray;
-            g = gray;
-            b = gray;
+            if (grayscaleAmount >= 1.0)
+            {
+                r = gray;
+                g = gray;
+                b = gray;
+            }
+            else
+            {
+                r += (gray - r) * grayscaleAmount;
+                g += (gray - g) * grayscaleAmount;
+                b += (gray - b) * grayscaleAmount;
+            }
         }
 
         return (r, g, b, a);
@@ -86,7 +98,7 @@ public static class PpMath
     public static (double R, double G, double B, double A) Shade(
         (double R, double G, double B, double A) rgba, RenderState state)
     {
-        var cur = ApplyEffects(rgba, state.Current);
+        var cur = ApplyEffects(rgba, state.Current, state.GrayscaleAmount);
         var blend = state.Blend;
 
         (double R, double G, double B, double A) o;
@@ -98,7 +110,7 @@ public static class PpMath
         else
         {
             // Lerp (Q28, A5), replacing the alpha-over of ppMax.frag:232-241.
-            var next = ApplyEffects(rgba, state.Target);
+            var next = ApplyEffects(rgba, state.Target, state.GrayscaleAmount);
             var keep = 1.0 - blend;
             o = (
                 (cur.R * keep) + (next.R * blend),

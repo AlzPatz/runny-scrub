@@ -27,12 +27,20 @@ public sealed class MainWorld
     // CHARACTER (:24-32)
     public const double CharacterWidth = 64.0;
     public const double CharacterHeight = 128.0;
+    /// <summary>
+    /// <c>character_longJumpGravFactor</c> (<c>:26</c>). The source of <see cref="Tuning.Original"/>'s
+    /// <see cref="Tuning.LongJumpGravFactor"/>; nothing else reads it (the builder reads <see cref="Tuning"/>).
+    /// </summary>
     public const double CharacterLongJumpGravFactor = 0.3;
     public const double CharacterJumpSpeed = 400.0;
     public const double CharacterSpeedBase = 475.0;
     public const double CharacterCollisionSidewaysBounce = 0.2;
     public const double CharacterCollisionBaseExt = 1.0;
-    /// <summary><c>character_longjumpgravfactor</c> (<c>:31</c>, lower case in the JS; a second copy of <c>:26</c>).</summary>
+    /// <summary>
+    /// <c>character_longjumpgravfactor</c> (<c>:31</c>, lower case in the JS; a second copy of <c>:26</c>). Kept as the
+    /// record of the JS's second copy; equal to <see cref="CharacterLongJumpGravFactor"/>, which is what
+    /// <see cref="Tuning.Original"/> is written from. Nothing else reads it (the runner reads <see cref="Tuning"/>).
+    /// </summary>
     public const double CharacterLongjumpgravfactor = 0.3;
     public const double CharacterAcc = 1200.0;
 
@@ -144,4 +152,10 @@ public sealed class MainWorld
     /// (<c>character.js:301</c>); nothing reads it.
     /// </summary>
     public bool JustMissedPlatform { get; set; }
+
+    /// <summary>
+    /// The tuning profile; the long-jump gravity of the runner and the builder is read from it. Every construction
+    /// that doesn't set it (tests, replays without a recorded gameplay tuning) gets <see cref="Engine.Tuning.Original"/>.
+    /// </summary>
+    public Engine.Tuning Tuning { get; init; } = Engine.Tuning.Original;
 }

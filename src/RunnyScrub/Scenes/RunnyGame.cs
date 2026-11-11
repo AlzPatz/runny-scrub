@@ -23,7 +23,8 @@ public static class RunnyGame
     /// <paramref name="measure"/> measures text for the director's text box (it needs the loaded fonts).
     /// <paramref name="scoreBoard"/>, <paramref name="installToken"/> and <paramref name="recorder"/> go to the main
     /// screen's game logic (see <see cref="MainScene"/>); <paramref name="playerName"/> and
-    /// <paramref name="savePlayerName"/> to its director's name entry (A6).
+    /// <paramref name="savePlayerName"/> to its director's name entry (A6). <paramref name="tuning"/> is the main
+    /// screen's profile (null: <see cref="Tuning.Original"/>, as every test and capture uses).
     /// </summary>
     public static IReadOnlyList<IScene> Create(
         Effects effects,
@@ -34,10 +35,11 @@ public static class RunnyGame
         string installToken = "",
         InputRecorder? recorder = null,
         string? playerName = null,
-        Action<string>? savePlayerName = null)
+        Action<string>? savePlayerName = null,
+        Tuning? tuning = null)
     {
         var main = new MainScene(effects, camera, random, measure, scoreBoard, installToken, recorder, playerName,
-            savePlayerName);
+            savePlayerName, tuning);
         var splash = new SplashScene(effects, camera, main);
         var clickToPlay = new ClickToPlayScene(splash);
         return new IScene[] { clickToPlay, splash, main };

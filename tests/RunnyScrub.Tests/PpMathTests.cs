@@ -137,4 +137,72 @@ public class PpMathTests
         Assert.Equal(AlphaModel.Correct, PpMath.Model);
         AssertColour((0.4, 0.4, 0.4, 0.5), PpMath.Shade((0.4, 0.4, 0.4, 0.5), Identity()));
     }
+
+    // A grid of inputs, each channel over these values (alpha included), for the grayscale amount tests.
+    private static readonly double[] GridValues = [0.0, 0.1, 0.25, 1.0 / 3.0, 0.5, 0.7, 0.9, 1.0, 1.7];
+
+    private static IEnumerable<(double R, double G, double B, double A)> Grid() =>
+        from r in GridValues
+        from g in GridValues
+        from b in GridValues
+        from a in new[] { 0.0, 0.5, 1.0 }
+        select (r, g, b, a);
+
+    private static EffectsState GrayState()
+    {
+        var s = new EffectsState();
+        s.Set([0.0, 1.0, 0.0, 0.0], One4, 4, 3, 0.0, false);
+        return s;
+    }
+
+    [Fact]
+    public void GrayscaleAmountOne_IsTodaysAssignment_Exactly()
+    {
+        var state = GrayState();
+        foreach (var c in Grid())
+        {
+            // Today's assignment (ppMax.frag:148-151), written out here.
+            var gray = (0.3 * c.R) + (0.59 * c.G) + (0.11 * c.B);
+            var old = (gray, gray, gray, c.A);
+            // Exact equality, no tolerance: the default amount and amount 1 run the old assignment.
+            Assert.Equal(old, PpMath.ApplyEffects(c, state));
+            Assert.Equal(old, PpMath.ApplyEffects(c, state, 1.0));
+        }
+    }
+
+    [Fact]
+    public void GrayscaleAmountZero_LeavesTheInputUnchanged_Exactly()
+    {
+        var state = GrayState();
+        foreach (var c in Grid())
+        {
+            Assert.Equal(c, PpMath.ApplyEffects(c, state, 0.0));
+        }
+    }
+
+    [Fact]
+    public void GrayscaleAmountHalf_IsTheMidpoint()
+    {
+        var state = GrayState();
+        foreach (var c in Grid())
+        {
+            var full = PpMath.ApplyEffects(c, state, 1.0);
+            var mid = ((c.R + full.R) / 2.0, (c.G + full.G) / 2.0, (c.B + full.B) / 2.0, c.A);
+            AssertColour(mid, PpMath.ApplyEffects(c, state, 0.5));
+        }
+    }
+
+    [Fact]
+    public void Shade_PassesTheStatesGrayscaleAmount()
+    {
+        var state = WithCurrent([0.0, 1.0, 0.0, 0.0], One4) with { GrayscaleAmount = 0.0 };
+        AssertColour(Input, PpMath.Shade(Input, state));
+
+        // RenderState and Effects default to 1: today's look.
+        Assert.Equal(1.0, Identity().GrayscaleAmount);
+        Assert.Equal(1.0, new Effects().GrayscaleAmount);
+        var fx = new Effects { GrayscaleAmount = 0.25 };
+        fx.Update();
+        Assert.Equal(0.25, fx.State.GrayscaleAmount);
+    }
 }

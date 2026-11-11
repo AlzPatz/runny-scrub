@@ -35,6 +35,7 @@ All switches are environment variables, read once at start.
 | `RUNNY_SHOT_EXIT` | `1`: exit after the last listed capture is written. |
 | `RUNNY_AUTOCLICK_TICKS` | Comma-separated ticks on which a left release is reported at the window centre. |
 | `RUNNY_INPUT_SCRIPT` | Scripted mouse track, comma-separated `tick:press`, `tick:release` or `tick:move=X/Y` (game pixels, top-left), e.g. `791:move=780/270,800:press,860:release`. |
+| `RUNNY_TUNING` | Exactly `original`: play with the Original tuning (today's look and lightning, bit for bit) and skip `runny-tuning.json`, for side-by-side comparison. Anything else is ignored. See [docs/tuning.md](docs/tuning.md). |
 
 Example (from `/`, which also proves the working-directory fix):
 
@@ -52,7 +53,14 @@ leaves it. Nothing is remembered between runs.
 
 In a check run (any `RUNNY_SHOT_*`, `RUNNY_INPUT_SCRIPT` or `RUNNY_AUTOCLICK_TICKS` set to a non-empty value) the
 window stays 800×600 and the fullscreen keys are off. Captures are always the 800×600 game image, whatever the window
-size.
+size. Check runs always use the Original tuning and never read `runny-tuning.json`.
+
+## Tuning
+
+A normal run plays the Default tuning: in colour, with lightning about every 7 seconds. Three values (grayscale
+amount, mean lightning gap, long-jump gravity) can be changed without a rebuild in `runny-tuning.json` next to the
+executable; the game only reads it. Check runs, tests, captures and replays use the Original tuning, which is the
+original game exactly. The knobs, ranges and the determinism rules are in [docs/tuning.md](docs/tuning.md).
 
 ## Controls
 
@@ -115,7 +123,7 @@ How an online score board could replace it is in [docs/online-highscores.md](doc
 ## Porting notes (the Q list)
 
 The port follows the JS line for line, but fixes its known bugs on purpose. Each one has a Q-number, cited in the code
-comments where it applies. The list starts from the P0 survey's known bugs (Q1–Q24); Q25–Q28 were found later.
+comments where it applies. The list starts from the P0 survey's known bugs (Q1–Q24); Q25–Q29 were found later.
 
 | Q | JS | What it was | What the port does |
 |---|---|---|---|
@@ -147,3 +155,4 @@ comments where it applies. The list starts from the P0 survey's known bugs (Q1�
 | Q26 | `platformbuilder.js:585` | the "random" trend reads the never-set `working_randdrection` | fixed: one `WorkingRandDirection` field |
 | Q27 | canvas + blend | double-premultiplied alpha | fixed: correct straight alpha (`AlphaModel.Correct`; expected difference E1); FadeLook: the fade, cross-fade and translucent-GUI look are matched by shaping the fade inputs (`FadeLook`), the alpha model unchanged; translucent GUI sprites darken their colour by their own alpha (option B) |
 | Q28 | `ppMax.frag:232-241` | the colour transition's b² alpha-over | a lerp (A5; expected difference E3); FadeLook dips the base colour mid-transition (`FadeLook.Dip`), the lerp unchanged |
+| Q29 | `environment.js:315` | `sortFracs` swaps on `>=`, so two equal adjacent bolt fractions swap forever and the game hangs on a bolt | fixed: swaps on `>` (`WorldEnvironment.SortFracs`); every sort that ended before gives the same result |

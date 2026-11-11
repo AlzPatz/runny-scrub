@@ -51,8 +51,15 @@ public static class ReplayDriver
         var fx = new Effects();
         // mainscreen.js:157
         var camera = new GameCamera { Zoom = 0.7f };
+        // The run's gameplay tuning, else Original. The environment's (cosmetic) lightning tuning stays Original.
+        var tuning = submission.GameplayTuning is { } g
+            ? Tuning.Original with { LongJumpGravFactor = g.LongJumpGravFactor }
+            : Tuning.Original;
         // mainscreen.js:156, 166
-        var world = new MainWorld { CharacterSpeedTarget = MainWorld.CharacterSpeedBase, DifficultyCurrentScalar = 0.3 };
+        var world = new MainWorld
+        {
+            CharacterSpeedTarget = MainWorld.CharacterSpeedBase, DifficultyCurrentScalar = 0.3, Tuning = tuning,
+        };
         var director = new Director(fx, cosmetic, measure);
         var platforms = new PlatformBuilder(world, director) { Rng = cosmetic };
         platforms.Initialise();
