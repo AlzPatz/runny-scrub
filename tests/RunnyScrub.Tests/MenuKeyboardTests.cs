@@ -54,6 +54,46 @@ public class MenuKeyboardTests
     }
 
     [Fact]
+    public void Press_FindsTheKeyByLabel_AndFiresTheSameWaveAsCheckTouch()
+    {
+        foreach (var (label, x, y) in new[] { ("A", 136.0, 383.0), ("DEL", 680.0, 449.0), ("0", 103.0, 251.0), ("_", 103.0, 449.0) })
+        {
+            var touched = new FakeScreenShockwaves();
+            Assert.Equal(label, Keyboard(touched).CheckTouch(x, y));
+
+            var pressed = new FakeScreenShockwaves();
+            Assert.True(Keyboard(pressed).Press(label));
+            Assert.Equal(Assert.Single(touched.Triggers), Assert.Single(pressed.Triggers));
+        }
+    }
+
+    [Fact]
+    public void Press_UnknownLabelOrBlank_ReturnsFalseWithoutShockwave()
+    {
+        var fake = new FakeScreenShockwaves();
+        var kb = Keyboard(fake);
+        Assert.False(kb.Press("a"));
+        Assert.False(kb.Press(""));
+        Assert.False(kb.Press("!"));
+        Assert.Empty(fake.Triggers);
+    }
+
+    [Fact]
+    public void Press_FlashesTheLetterAsATouchDoes()
+    {
+        var touched = Keyboard(new FakeScreenShockwaves());
+        var pressed = Keyboard(new FakeScreenShockwaves());
+        touched.CheckTouch(136, 383);
+        pressed.Press("A");
+
+        var a = new StepDrawList();
+        var b = new StepDrawList();
+        touched.DrawIntro(a, 1.0);
+        pressed.DrawIntro(b, 1.0);
+        Assert.Equal<SceneRequest>(a.Requests, b.Requests);
+    }
+
+    [Fact]
     public void CheckTouch_MissOrBlank_ReturnsNullWithoutShockwave()
     {
         var fake = new FakeScreenShockwaves();

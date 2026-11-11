@@ -24,6 +24,17 @@ namespace RunnyScrub.Scenes;
 /// Buttons per A6: the left button reads "Set Name"/"Change Name", the right-hand slot (<c>buttons_new</c>) is not built,
 /// Play is always active. Q14 ("What is this?" inactive), Q21 (FPS readout, A8: reads 60) and Q22 (nothing resets the
 /// shockwave mode after Game_Start) are kept.
+/// <para>
+/// Keyboard (<see cref="InputMode"/>, decided by the app at frame start): Space on each screen. Click To Play:
+/// proceeds (Space is merged into the left button there). Splash: nothing. Main menu (<c>main</c>): Play. View
+/// Champions (<c>highscore</c>): Back. Set Name (<c>login</c>): types <c>_</c>. End screen
+/// (<c>game_end_stats_update</c>): Re-Try. In game (<c>game_init</c>/<c>game_intro</c>/<c>game</c>): the left button
+/// (held = jump / long jump). Everywhere else (<c>start</c>, <c>bg_*</c>, <c>main_in</c>, <c>main_out</c>,
+/// <c>game_in</c>, <c>highscore_in/out</c>, <c>login_in/out</c>, the start box, the death, "Score Uploaded..." and
+/// stats-enter transitions, the Re-Try/Quit hand-offs): nothing, as a mouse click does nothing there. The Set Name
+/// screen also takes typed A-Z and 0-9, Backspace (DEL), Enter (O.K.) and Esc (Cancel), each as clicking it, capped at
+/// <see cref="MaxNameLength"/>.
+/// </para>
 /// </remarks>
 public sealed class Director
 {
@@ -76,6 +87,15 @@ public sealed class Director
     /// <summary>How many entries View Champions asks the board for and shows (<see cref="ChampionsTable.Rows"/>).</summary>
     public const int ChampionsCount = 10;
 
+    /// <summary>
+    /// The longest name the entry takes, typed or clicked. The text box (minstrel_36 at 52, 662 px) would take 16 all-W
+    /// names (16 × 39.0 + 2 × 18.8 = 661.6 px); the score tables are the limit: <see cref="ChampionsTable"/> and
+    /// <see cref="EndGameTable"/> draw "10. " + name and the score in minstrel_36 at 36 between x 334 and 731, which
+    /// leaves the name about 269 px, some 14 average characters. A saved name longer than this (an older name file) is
+    /// shown as it is, not cut.
+    /// </summary>
+    public const int MaxNameLength = 12;
+
     // View Champions' lookup, started at highscore_in; polled, never awaited.
     private Task<IReadOnlyList<ScoreEntry>>? _champions;
     private bool _championsFaultObserved;
@@ -127,6 +147,20 @@ public sealed class Director
 
     /// <summary><c>state</c> (<c>director.js:18</c>); null (undefined) until <see cref="InitialiseMenu"/>.</summary>
     public string? State { get; private set; }
+
+    /// <summary>
+    /// What the keyboard means now (the app reads it once per frame, at frame start):
+    /// <see cref="Engine.InputMode.TextEntry"/> on the Set Name screen (<c>login</c>), <see cref="Engine.InputMode.Game"/>
+    /// while the game logic runs the game (<c>game_init</c>, <c>game_intro</c> (the hand-off step's bit is logged, so
+    /// Space must count there like the mouse) and <c>game</c>), else <see cref="Engine.InputMode.Menu"/> (every menu,
+    /// the start box, the death and end-screen states).
+    /// </summary>
+    public InputMode InputMode => State switch
+    {
+        "login" => InputMode.TextEntry,
+        "game" when GameLogic?.State is "game_init" or "game_intro" or "game" => InputMode.Game,
+        _ => InputMode.Menu,
+    };
 
     /// <summary><c>stageTimer</c> (<c>director.js:20</c>), seconds.</summary>
     public double StageTimer { get; private set; }
@@ -372,6 +406,14 @@ public sealed class Director
                     }
                 }
 
+                // Space presses Play, the screen's default button, wherever the pointer is (never the button under it).
+                if (State == "main" && TypedSpace(input))
+                {
+                    ChangeStateMenu("main_out");
+                    _fx.TriggerSimpleScreenSpaceShockWave(ButtonsPlay!.X, ButtonsPlay.Y, MainWorld.ButtonWarpSize,
+                        MainWorld.ButtonWarpTime);
+                }
+
                 break;
             case "main_out":
                 // :371-388
@@ -455,6 +497,14 @@ public sealed class Director
                             MainWorld.ButtonWarpTime);
                         ChangeStateMenu("highscore_out");
                     }
+                }
+
+                // Space presses Back, the screen's only button.
+                if (State == "highscore" && TypedSpace(input))
+                {
+                    _fx.TriggerSimpleScreenSpaceShockWave(ButtonsBack!.X, ButtonsBack.Y, MainWorld.ButtonWarpSize,
+                        MainWorld.ButtonWarpTime);
+                    ChangeStateMenu("highscore_out");
                 }
 
                 break;
@@ -578,36 +628,31 @@ public sealed class Director
                     switch (InputTextentryButtons(input))
                     {
                         case 1:
-                            // :461-464 Cancel
-                            ChangeStateMenu("login_out");
+                            CancelNameEntry();
                             break;
                         case 2:
-                            // :465-472 O.K. A6: the name is kept and saved here, in place of the password step and
-                            // the server login.
-                            if (Textbox.Text.Length > 0)
-                            {
-                                PlayerName = Textbox.Text;
-                                OnPlayerNameSaved?.Invoke(PlayerName);
-                                Textbox.Text = "";
-                                ChangeStateMenu("login_out");
-                            }
-
+                            ConfirmNameEntry();
                             break;
                     }
 
                     // :476-486
                     var key = Keyboard.CheckTouch(gui.X, gui.Y);
-                    if (key == "DEL")
+                    if (key is not null)
                     {
-                        if (Textbox.Text.Length > 0)
-                        {
-                            Textbox.Text = Textbox.Text[..^1];
-                        }
+                        TypeNameKey(key);
                     }
-                    else if (key is not null)
+                }
+
+                // Typed keys, in order, each as clicking its key or button. Once O.K. or Cancel changes the state, the
+                // rest of this step's keys are ignored.
+                foreach (var c in input.TypedKeys ?? "")
+                {
+                    if (State != "login")
                     {
-                        Textbox.Text += key;
+                        break;
                     }
+
+                    TypeNameChar(c);
                 }
 
                 break;
@@ -730,7 +775,8 @@ public sealed class Director
 
     /// <summary>
     /// <c>input_endgamebuttons</c> (<c>director.js:1419-1431</c>): on a left release over the window, 1 for Re-Try, 2
-    /// for Quit (each with the button's shockwave), else 0.
+    /// for Quit (each with the button's shockwave), else 0. Then Space (a <c>' '</c> in the typed keys) presses
+    /// Re-Try, the default button, wherever the pointer is: 1 with the Re-Try wave. The mouse is checked first.
     /// </summary>
     public int InputEndgameButtons(StepInputState input)
     {
@@ -752,7 +798,90 @@ public sealed class Director
             }
         }
 
+        if (TypedSpace(input))
+        {
+            _fx.TriggerSimpleScreenSpaceShockWave(ButtonsRetry!.X, ButtonsRetry.Y, MainWorld.ButtonWarpSize,
+                MainWorld.ButtonWarpTime);
+            return 1;
+        }
+
         return 0;
+    }
+
+    // A menu step's Space: a ' ' among the typed keys (only Menu mode samples Space as ' ').
+    private static bool TypedSpace(StepInputState input) => (input.TypedKeys ?? "").Contains(' ');
+
+    /// <summary>The name entry's Cancel (<c>director.js:461-464</c>): leaves for <c>login_out</c>, the name unchanged.</summary>
+    private void CancelNameEntry()
+    {
+        ChangeStateMenu("login_out");
+    }
+
+    /// <summary>
+    /// The name entry's O.K. (<c>director.js:465-472</c>). A6: the name is kept and saved here, in place of the password
+    /// step and the server login. An empty text does nothing.
+    /// </summary>
+    private void ConfirmNameEntry()
+    {
+        if (Textbox.Text.Length > 0)
+        {
+            PlayerName = Textbox.Text;
+            OnPlayerNameSaved?.Invoke(PlayerName);
+            Textbox.Text = "";
+            ChangeStateMenu("login_out");
+        }
+    }
+
+    /// <summary>
+    /// An on-screen key's action (<c>director.js:476-486</c>): "DEL" removes the last character if any; any other key is
+    /// appended unless the text already has <see cref="MaxNameLength"/> characters.
+    /// </summary>
+    private void TypeNameKey(string key)
+    {
+        if (key == "DEL")
+        {
+            if (Textbox.Text.Length > 0)
+            {
+                Textbox.Text = Textbox.Text[..^1];
+            }
+        }
+        else if (Textbox.Text.Length < MaxNameLength)
+        {
+            Textbox.Text += key;
+        }
+    }
+
+    /// <summary>
+    /// One typed key on the name entry, with the same feedback as clicking it: <c>'\x1b'</c> is Cancel and
+    /// <c>'\n'</c> O.K. (each with its button's wave, as <see cref="InputTextentryButtons"/>; O.K.'s wave fires even
+    /// on an empty text, as a click does), <c>'\b'</c> is DEL, and A-Z, 0-9 and <c>'_'</c> are their keys (the key's
+    /// flash and wave, <see cref="MenuKeyboard.Press"/>; past the cap the wave fires and the text stays, as a click).
+    /// Anything else is ignored.
+    /// </summary>
+    private void TypeNameChar(char c)
+    {
+        switch (c)
+        {
+            case '\x1b':
+                _fx.TriggerSimpleScreenSpaceShockWave(ButtonsCancel!.X, ButtonsCancel.Y, MainWorld.ButtonWarpSize,
+                    MainWorld.ButtonWarpTime);
+                CancelNameEntry();
+                break;
+            case '\n':
+                _fx.TriggerSimpleScreenSpaceShockWave(ButtonsOk!.X, ButtonsOk.Y, MainWorld.ButtonWarpSize,
+                    MainWorld.ButtonWarpTime);
+                ConfirmNameEntry();
+                break;
+            case '\b':
+                Keyboard.Press("DEL");
+                TypeNameKey("DEL");
+                break;
+            case (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_':
+                var key = c.ToString();
+                Keyboard.Press(key);
+                TypeNameKey(key);
+                break;
+        }
     }
 
     /// <summary>

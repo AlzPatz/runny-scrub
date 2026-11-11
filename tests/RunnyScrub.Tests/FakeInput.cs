@@ -6,8 +6,8 @@ namespace RunnyScrub.Tests;
 
 /// <summary>
 /// A test <see cref="IInput"/> built with <see cref="DispatchProxy"/>: the mouse members <see cref="RunnyApp.SampleInput"/>
-/// reads answer from the settable properties here; every other <see cref="IInput"/> member (keyboard, gamepad, lists,
-/// the raw snapshot) returns its type's default without being named.
+/// reads answer from the settable properties here, the three per-key members from the key sets; every other
+/// <see cref="IInput"/> member (gamepad, lists, the raw snapshot) returns its type's default without being named.
 /// </summary>
 public class FakeInput : DispatchProxy
 {
@@ -26,6 +26,23 @@ public class FakeInput : DispatchProxy
     public Vector2 Position { get; set; }
 
     public bool OverWindow { get; set; }
+
+    /// <summary>Keys pressed this frame (<c>WasKeyPressedThisFrame</c>).</summary>
+    public HashSet<KeyCode> KeysPressed { get; } = [];
+
+    /// <summary>Keys released this frame (<c>WasKeyReleasedThisFrame</c>).</summary>
+    public HashSet<KeyCode> KeysReleased { get; } = [];
+
+    /// <summary>Keys held down (<c>IsKeyCurrentlyPressed</c>).</summary>
+    public HashSet<KeyCode> KeysHeld { get; } = [];
+
+    /// <summary>Clears the three key sets.</summary>
+    public void ClearKeys()
+    {
+        KeysPressed.Clear();
+        KeysReleased.Clear();
+        KeysHeld.Clear();
+    }
 
     public static (IInput Input, FakeInput Fake) Create()
     {
@@ -55,6 +72,12 @@ public class FakeInput : DispatchProxy
                 return Position;
             case "get_IsMouseOverWindow":
                 return OverWindow;
+            case "WasKeyPressedThisFrame":
+                return KeysPressed.Contains((KeyCode)args![0]!);
+            case "WasKeyReleasedThisFrame":
+                return KeysReleased.Contains((KeyCode)args![0]!);
+            case "IsKeyCurrentlyPressed":
+                return KeysHeld.Contains((KeyCode)args![0]!);
             default:
                 if (method.ReturnType == typeof(void))
                 {

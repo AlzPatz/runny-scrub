@@ -129,6 +129,44 @@ public class StepInputTests
     }
 
     [Fact]
+    public void TypedKeys_ZeroStepFrameKept_TwoStepFrameFirstOnly_ClearedByConsume_OrderAcrossFrames()
+    {
+        var input = new StepInput([]);
+        Assert.Equal("", input.Consume(1).TypedKeys);
+
+        // Two frames with no step between them: both frames' keys reach the next step, in order.
+        input.Frame(Nothing with { TypedKeys = "R" });
+        input.Frame(Nothing with { TypedKeys = "UN" });
+        input.Frame(Nothing);
+        Assert.Equal("RUN", input.Consume(2).TypedKeys);
+        // Cleared by Consume: the second step of a two-step frame sees none.
+        Assert.Equal("", input.Consume(3).TypedKeys);
+
+        input.Frame(Nothing with { TypedKeys = "\n" });
+        Assert.Equal("\n", input.Consume(4).TypedKeys);
+        Assert.Equal("", input.Consume(5).TypedKeys);
+
+        // The defaults are empty.
+        Assert.Equal("", new FrameInput(false, false, false, false, false, false, Vector2.Zero).TypedKeys);
+        Assert.Equal("", new StepInputState(false, false, false, false, false, false, Vector2.Zero, true).TypedKeys);
+    }
+
+    [Fact]
+    public void TypedKeys_AutoclickAndHeldState_DoNotTouchTheQueue()
+    {
+        var input = new StepInput([2]);
+        input.Frame(Nothing with { TypedKeys = " ", LeftHeld = true });
+        var first = input.Consume(1);
+        Assert.Equal(" ", first.TypedKeys);
+        Assert.True(first.LeftHeld);
+
+        input.Frame(Nothing with { TypedKeys = "A" });
+        var click = input.Consume(2);
+        Assert.True(click.LeftReleased);
+        Assert.Equal("A", click.TypedKeys);
+    }
+
+    [Fact]
     public void EmptyAutoclick_ChangesNothing()
     {
         var plain = new StepInput([]);

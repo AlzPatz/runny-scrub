@@ -71,6 +71,9 @@ public sealed class MainScene : IScene
 
     public string Name => "Main";
 
+    /// <summary>The director's (and its game logic's) state decides the keyboard's meaning (<see cref="Director.InputMode"/>).</summary>
+    public InputMode InputMode => Director.InputMode;
+
     /// <summary>The <c>main</c> object's constants and game variables.</summary>
     public MainWorld World { get; }
 

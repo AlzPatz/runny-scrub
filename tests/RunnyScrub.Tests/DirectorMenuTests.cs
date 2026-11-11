@@ -431,6 +431,264 @@ public class DirectorMenuTests
         Assert.Equal(("Cancel", 197.0, 530.0), (cancel.Text, cancel.X, cancel.Y));
     }
 
+    // One step whose typed keys are keys (as StepInput delivers a frame's queue), the pointer at (0, 0) off the window.
+    private static StepDrawList TypeKeys(Menu menu, string keys) => menu.Step(NoInput with { TypedKeys = keys });
+
+    [Fact]
+    public void Typed_Run_Ok_SavesAsClickingDoes()
+    {
+        var clicked = AtLogin();
+        var clickedSaved = new List<string>();
+        clicked.Director.OnPlayerNameSaved = clickedSaved.Add;
+        Press(clicked, KeyR);
+        Press(clicked, KeyU);
+        Press(clicked, KeyN);
+        clicked.Release(603, 530);
+
+        var typed = AtLogin();
+        var typedSaved = new List<string>();
+        typed.Director.OnPlayerNameSaved = typedSaved.Add;
+        foreach (var (key, expected) in new[] { ("R", "R"), ("U", "RU"), ("N", "RUN") })
+        {
+            var waves = typed.Fx.NumActiveShockWaves;
+            TypeKeys(typed, key);
+            Assert.Equal(expected, typed.Director.Textbox.Text);
+            // The on-screen key's wave, as a click (menu_keyboard.js:40).
+            Assert.Equal(waves + 1, typed.Fx.NumActiveShockWaves);
+            Assert.Equal("login", typed.Director.State);
+        }
+
+        var before = typed.Fx.NumActiveShockWaves;
+        TypeKeys(typed, "\n");
+        // The O.K. button's wave, as a click.
+        Assert.Equal(before + 1, typed.Fx.NumActiveShockWaves);
+
+        Assert.Equal("RUN", typed.Director.PlayerName);
+        Assert.Equal(clicked.Director.PlayerName, typed.Director.PlayerName);
+        Assert.Equal(new[] { "RUN" }, typedSaved);
+        Assert.Equal(clickedSaved, typedSaved);
+        Assert.Equal("", typed.Director.Textbox.Text);
+        Assert.Equal(clicked.Director.Textbox.Text, typed.Director.Textbox.Text);
+        Assert.Equal("login_out", typed.Director.State);
+        Assert.Equal(clicked.Director.State, typed.Director.State);
+        Assert.Equal(2, typed.Director.NuStage);
+        Assert.Equal(clicked.Director.NuStage, typed.Director.NuStage);
+        Assert.Equal(clicked.Fx.NumActiveShockWaves, typed.Fx.NumActiveShockWaves);
+    }
+
+    [Fact]
+    public void Typed_Backspace_RemovesOne_AndOnAnEmptyNameDoesNothing()
+    {
+        var menu = AtLogin();
+        TypeKeys(menu, "A");
+        TypeKeys(menu, "7");
+        TypeKeys(menu, "_");
+        Assert.Equal("A7_", menu.Director.Textbox.Text);
+
+        var waves = menu.Fx.NumActiveShockWaves;
+        TypeKeys(menu, "\b");
+        Assert.Equal("A7", menu.Director.Textbox.Text);
+        // The DEL key's wave.
+        Assert.Equal(waves + 1, menu.Fx.NumActiveShockWaves);
+
+        TypeKeys(menu, "\b");
+        TypeKeys(menu, "\b");
+        Assert.Equal("", menu.Director.Textbox.Text);
+        TypeKeys(menu, "\b");
+        Assert.Equal("", menu.Director.Textbox.Text);
+        Assert.Equal("login", menu.Director.State);
+    }
+
+    [Fact]
+    public void Typed_OkOnAnEmptyName_LeavesNameTextAndStateUnchanged()
+    {
+        var menu = AtLogin();
+        var calls = 0;
+        menu.Director.OnPlayerNameSaved = _ => calls++;
+
+        TypeKeys(menu, "\n");
+        Assert.Equal("login", menu.Director.State);
+        Assert.Equal("", menu.Director.Textbox.Text);
+        Assert.Null(menu.Director.PlayerName);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void Typed_Esc_Cancels_KeepingTheOldName()
+    {
+        var menu = AtMain();
+        menu.Director.PlayerName = "OLD";
+        menu.Release(197, 340);
+        for (var i = 0; i < 91; i++)
+        {
+            menu.Step();
+        }
+
+        Assert.Equal("login", menu.Director.State);
+        var calls = 0;
+        menu.Director.OnPlayerNameSaved = _ => calls++;
+        TypeKeys(menu, "X");
+        Assert.Equal("X", menu.Director.Textbox.Text);
+
+        var waves = menu.Fx.NumActiveShockWaves;
+        TypeKeys(menu, "\x1b");
+        Assert.Equal("login_out", menu.Director.State);
+        // The Cancel button's wave, as a click.
+        Assert.Equal(waves + 1, menu.Fx.NumActiveShockWaves);
+        Assert.Equal("OLD", menu.Director.PlayerName);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void Typed_AfterOkChangesTheState_TheRestOfTheStepIsIgnored()
+    {
+        var menu = AtLogin();
+        TypeKeys(menu, "R");
+        var waves = menu.Fx.NumActiveShockWaves;
+
+        // One step with "U", O.K., then "X", "Y" and Esc: only U and O.K. act.
+        TypeKeys(menu, "U\nXY\u001b");
+        Assert.Equal("RU", menu.Director.PlayerName);
+        Assert.Equal("", menu.Director.Textbox.Text);
+        Assert.Equal("login_out", menu.Director.State);
+        Assert.Equal(waves + 2, menu.Fx.NumActiveShockWaves);
+    }
+
+    [Fact]
+    public void Typed_SeveralKeysInOneStep_ActInOrder_OthersIgnored()
+    {
+        var menu = AtLogin();
+        var waves = menu.Fx.NumActiveShockWaves;
+        TypeKeys(menu, "AB\bC a!");
+        // A, B, DEL, C each act (four waves); ' ', 'a' and '!' are not name-entry keys.
+        Assert.Equal("AC", menu.Director.Textbox.Text);
+        Assert.Equal(waves + 4, menu.Fx.NumActiveShockWaves);
+        Assert.Equal("login", menu.Director.State);
+    }
+
+    [Fact]
+    public void MaxNameLength_Is12_TypedAndClickedLettersStopThere()
+    {
+        Assert.Equal(12, Director.MaxNameLength);
+        var menu = AtLogin();
+        for (var i = 0; i < 12; i++)
+        {
+            TypeKeys(menu, "W");
+        }
+
+        Assert.Equal(new string('W', 12), menu.Director.Textbox.Text);
+
+        // A 13th typed letter: the key's wave fires (as a click would), the text stays.
+        var waves = menu.Fx.NumActiveShockWaves;
+        TypeKeys(menu, "R");
+        Assert.Equal(new string('W', 12), menu.Director.Textbox.Text);
+        Assert.Equal(waves + 1, menu.Fx.NumActiveShockWaves);
+
+        // A 13th clicked letter: the same.
+        Press(menu, KeyX);
+        Assert.Equal(new string('W', 12), menu.Director.Textbox.Text);
+
+        // DEL still works at the cap, and a letter fits again after it.
+        Press(menu, KeyDel);
+        TypeKeys(menu, "N");
+        Assert.Equal(new string('W', 11) + "N", menu.Director.Textbox.Text);
+    }
+
+    [Fact]
+    public void MaxNameLength_ALongerSavedName_IsNotCut()
+    {
+        var menu = AtMain();
+        var longName = new string('Q', 20);
+        menu.Director.PlayerName = longName;
+        menu.Step();
+        Assert.Equal(longName, menu.Director.PlayerName);
+    }
+
+    [Fact]
+    public void MaxNameLength_TwelveWsAndTheCursorFitTheTextBox_OnTheShippedFont()
+    {
+        // The name is drawn in minstrel_36 at 52 in the 662 px box (Director.cs: the MenuTextbox), centred with a
+        // blinking '_' after it. The ticket's measure: W 39.0 px, '_' 18.8 px, so 12 W + 2 '_' ≈ 505.6 px.
+        var measure = Directors.Measure();
+        var name = measure.MeasureString(new string('W', Director.MaxNameLength), "minstrel_36", 52f);
+        var underscore = measure.MeasureString("_", "minstrel_36", 52f);
+        Assert.True(name > 0f && underscore > 0f);
+        Assert.True(name + (2f * underscore) <= 662f, $"12 W + 2 _ = {name + (2f * underscore)} px");
+    }
+
+    [Fact]
+    public void Main_Space_PressesPlay_WhereverThePointerIs()
+    {
+        // Over Set Name (197, 340), over the window; and off the window. Space is no click: no LeftReleased.
+        foreach (var over in new[] { true, false })
+        {
+            var menu = AtMain();
+            menu.Step(NoInput with { TypedKeys = " ", MousePosition = new Vector2(197f, 340f), MouseOverWindow = over });
+            Assert.Equal("main_out", menu.Director.State);
+            Assert.Equal(1, menu.Fx.NumActiveShockWaves);
+        }
+    }
+
+    [Fact]
+    public void Main_ClickWithSpaceInTheSameStep_TheClickActsFirst()
+    {
+        // A release over View Champions and a Space in one step: the click is handled first (mouse unchanged) and the
+        // Space is not applied once the state has left main.
+        var menu = AtMain();
+        menu.Step(NoInput with
+        {
+            LeftReleased = true, MouseOverWindow = true, MousePosition = new Vector2(197f, 412f), TypedKeys = " ",
+        });
+        Assert.Equal("highscore_in", menu.Director.State);
+        Assert.Equal(1, menu.Fx.NumActiveShockWaves);
+    }
+
+    [Fact]
+    public void Highscore_Space_PressesBack()
+    {
+        var menu = AtMain();
+        StepToHighscore(menu);
+        Assert.Equal("highscore", menu.Director.State);
+
+        var waves = menu.Fx.NumActiveShockWaves;
+        menu.Step(NoInput with { TypedKeys = " ", MousePosition = new Vector2(603f, 530f), MouseOverWindow = true });
+        Assert.Equal("highscore_out", menu.Director.State);
+        Assert.Equal(2, menu.Director.NuStage);
+        Assert.Equal(waves + 1, menu.Fx.NumActiveShockWaves);
+    }
+
+    [Fact]
+    public void TypedKeys_InTransitions_DoNothing()
+    {
+        var menu = AtMain();
+        menu.Release(197, 340);
+        Assert.Equal("login_in", menu.Director.State);
+        var waves = menu.Fx.NumActiveShockWaves;
+        TypeKeys(menu, "AB ");
+        Assert.Equal("", menu.Director.Textbox.Text);
+        Assert.Equal("login_in", menu.Director.State);
+        Assert.Equal(waves, menu.Fx.NumActiveShockWaves);
+    }
+
+    [Fact]
+    public void InputMode_IsTextEntryInLogin_MenuOnMenus()
+    {
+        var menu = new Menu();
+        Assert.Equal(InputMode.Menu, menu.Director.InputMode);
+        menu.StepTo(419);
+        Assert.Equal(InputMode.Menu, menu.Director.InputMode);
+
+        var login = AtLogin();
+        Assert.Equal(InputMode.TextEntry, login.Director.InputMode);
+        TypeKeys(login, "\x1b");
+        Assert.Equal(InputMode.Menu, login.Director.InputMode);
+
+        // The director's "game" state without a game logic is not in game.
+        var game = AtMain();
+        game.Director.ChangeStateMenu("game");
+        Assert.Equal(InputMode.Menu, game.Director.InputMode);
+    }
+
     private static FakeScoreBoard TwelveEntryBoard() => new(FakeBoardMode.Completed)
     {
         Top = Enumerable.Range(1, 12)

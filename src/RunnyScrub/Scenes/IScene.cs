@@ -1,9 +1,17 @@
+using RunnyScrub.Engine;
+
 namespace RunnyScrub.Scenes;
 
 /// <summary>A game scene: entered once, updated every logic step, drawn every frame, exited on change.</summary>
 public interface IScene
 {
     string Name { get; }
+
+    /// <summary>
+    /// What the keyboard means while this scene is current (<see cref="Engine.InputMode"/>); read once per frame at
+    /// frame start, before the input is sampled. Default: <see cref="Engine.InputMode.Menu"/>.
+    /// </summary>
+    InputMode InputMode => InputMode.Menu;
 
     void Enter();
 

@@ -24,7 +24,8 @@ public class GameLogicTests
         {
             Global = new CountingRandom(new Mulberry32(12345));
             World = new MainWorld { CharacterSpeedTarget = MainWorld.CharacterSpeedBase, DifficultyCurrentScalar = 0.3 };
-            Director = Directors.Create(new Effects(), Global);
+            Fx = new Effects();
+            Director = Directors.Create(Fx, Global);
             Platforms = new PlatformBuilder(World, Director) { Rng = Global };
             Platforms.Initialise();
             Character = new Character(World, Platforms);
@@ -34,6 +35,7 @@ public class GameLogicTests
         }
 
         public CountingRandom Global { get; }
+        public Effects Fx { get; }
         public MainWorld World { get; }
         public Director Director { get; }
         public PlatformBuilder Platforms { get; }
@@ -572,6 +574,76 @@ public class GameLogicTests
         Assert.Equal(2, director.InputEndgameButtons(
             NoInput with { LeftReleased = true, MouseOverWindow = true, MousePosition = new Vector2(197f, 530f) }));
         Assert.Equal(0, director.InputEndgameButtons(NoInput));
+    }
+
+    [Fact]
+    public void EndScreen_Space_PressesReTry_EvenWithThePointerOverQuit()
+    {
+        var h = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
+        h.PlayFromMenu();
+        RunToGame(h);
+        DieAndRunToStatsUpdate(h);
+        Assert.Equal(InputMode.Menu, h.Director.InputMode);
+
+        // InputEndgameButtons alone: Space with the pointer over Quit (197, 530) is Re-Try, with its wave.
+        h.Fx.SetShockWaveActive(true);
+        var waves = h.Fx.NumActiveShockWaves;
+        var space = NoInput with { TypedKeys = " ", MouseOverWindow = true, MousePosition = new Vector2(197f, 530f) };
+        Assert.Equal(1, h.Director.InputEndgameButtons(space));
+        Assert.Equal(waves + 1, h.Fx.NumActiveShockWaves);
+        Assert.Equal(0, h.Director.InputEndgameButtons(NoInput with { TypedKeys = "A" }));
+
+        // Through the step: the logic goes to Re-Try.
+        h.Step(space);
+        Assert.Equal("game_end_move_to_retry", h.Logic.State);
+    }
+
+    [Fact]
+    public void EndScreen_AClickOnQuit_StillWinsOverASpaceInTheSameStep()
+    {
+        var h = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
+        h.PlayFromMenu();
+        RunToGame(h);
+        DieAndRunToStatsUpdate(h);
+
+        h.Step(NoInput with
+        {
+            LeftReleased = true, MouseOverWindow = true, MousePosition = new Vector2(197f, 530f), TypedKeys = " ",
+        });
+        Assert.Equal("game_end_move_to_mainmenu", h.Logic.State);
+    }
+
+    [Fact]
+    public void InputMode_GameOnlyWhileTheGameRuns_MenuOnTheStartBoxAndTheEndScreens()
+    {
+        var h = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
+        Assert.Equal(InputMode.Menu, h.Director.InputMode);
+        h.PlayFromMenu();
+        Assert.Equal("game", h.Director.State);
+        // The start box (waitingforserver_gamestart and on) is a menu screen.
+        Assert.Equal(InputMode.Menu, h.Director.InputMode);
+
+        var seen = new List<(string? Logic, InputMode Mode)>();
+        for (var i = 0; i < 2000 && h.Logic.State != "game"; i++)
+        {
+            h.Step();
+            if (seen.Count == 0 || seen[^1].Logic != h.Logic.State)
+            {
+                seen.Add((h.Logic.State, h.Director.InputMode));
+            }
+        }
+
+        Assert.Equal("game", h.Logic.State);
+        foreach (var (logic, mode) in seen)
+        {
+            Assert.Equal(logic is "game_init" or "game_intro" or "game" ? InputMode.Game : InputMode.Menu, mode);
+        }
+
+        Assert.Contains(seen, s => s.Logic == "game_intro");
+        Assert.Equal(InputMode.Game, h.Director.InputMode);
+
+        DieAndRunToStatsUpdate(h);
+        Assert.Equal(InputMode.Menu, h.Director.InputMode);
     }
 
     [Fact]

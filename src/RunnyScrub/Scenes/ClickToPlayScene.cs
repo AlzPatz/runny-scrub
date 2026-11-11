@@ -11,6 +11,9 @@ public sealed class ClickToPlayScene(IScene splash) : IScene
 {
     public string Name => "ClickToPlay";
 
+    /// <summary>Space is merged into the left button here, so a Space release proceeds like a click.</summary>
+    public InputMode InputMode => InputMode.Game;
+
     public void Enter() { }
 
     public void Update(StepContext ctx)

@@ -84,13 +84,22 @@ public sealed class MenuKey
         var hit = x > X0 && y > Y0 && x < X1 && y < Y1;
         if (hit)
         {
-            _isAnimating = true;
-            _aniCount = 0.0;
-            _keyboard.Sfx.TriggerSimpleScreenSpaceShockWave(X, Y, MenuStyle.KeyWarpSize, MenuStyle.KeyWarpTime);
+            Press();
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The hit of <see cref="CheckTouch"/> without a position (a typed key): starts the flash and fires the key's
+    /// screen-space shockwave (<c>menu_keyboard.js:38-40</c>).
+    /// </summary>
+    public void Press()
+    {
+        _isAnimating = true;
+        _aniCount = 0.0;
+        _keyboard.Sfx.TriggerSimpleScreenSpaceShockWave(X, Y, MenuStyle.KeyWarpSize, MenuStyle.KeyWarpTime);
     }
 
     /// <summary>
@@ -264,6 +273,25 @@ public sealed class MenuKeyboard
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A typed key's feedback: the first letter key labelled <paramref name="key"/> (e.g. "R", "7", "_", "DEL") is
+    /// pressed as if touched (<see cref="MenuKey.Press"/>: flash and shockwave). False, and nothing happens, if no key
+    /// has that label.
+    /// </summary>
+    public bool Press(string key)
+    {
+        foreach (var k in _keys)
+        {
+            if (k.Letter && k.Text == key)
+            {
+                k.Press();
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary><c>drawintro</c> (<c>menu_keyboard.js:608-612</c>): every key, in order.</summary>

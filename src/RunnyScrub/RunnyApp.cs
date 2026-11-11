@@ -5,6 +5,8 @@ using RunnyScrub.Graphics;
 using RunnyScrub.Scenes;
 using RunnyScrub.Score;
 using RunnyScrub.Tools;
+// The game's input mode, named explicitly so a same-named yak2d type could never make it ambiguous.
+using InputMode = RunnyScrub.Engine.InputMode;
 
 namespace RunnyScrub;
 
@@ -19,7 +21,10 @@ namespace RunnyScrub;
 /// (only an ALL-mode shockwave pass may follow it). Frame capture reads the pipeline's 800×600 outRT before any
 /// window copy (<see cref="Present"/>). The window is resizable and the 800×600 picture is scaled into it "sharp
 /// bilinear", keeping 4:3 with black bars (<see cref="WindowLayout"/>). F11 or Alt+Enter toggles borderless fullscreen
-/// and Esc leaves it (<see cref="NextDisplayState"/>). At start the window grows to the largest whole multiple of
+/// and Esc leaves it (<see cref="NextDisplayState"/>), except during name entry. Input is the mouse plus the keyboard:
+/// Space is the left button in game and on Click To Play, presses the default button on menus, and the Set Name
+/// screen takes typed keys (<see cref="SampleInput(IInput, WindowLayout, InputMode)"/>, <see cref="KeyToChar"/>), all
+/// by the frame-start <see cref="InputMode"/> of the current scene. At start the window grows to the largest whole multiple of
 /// 800×600 that fits the monitor's usable area. In a check run (<see cref="WindowSettings.CheckMode"/>) the window
 /// stays 800×600 and the fullscreen keys are off. With frame capture on (RUNNY_SHOT_DIR) the step loop runs at most one
 /// fixed step per rendered frame (<see cref="FrameCapture.Lockstep"/>, <see cref="FeedbackClock.IsBehind"/>). Nothing is remembered between runs. The app starts on Click To Play (<see cref="RunnyGame"/>: Click To Play → splash →
@@ -78,6 +83,8 @@ public sealed class RunnyApp : IApplication
     private bool _layoutStale;
     // The default size is applied once; a repeated CreateResources must not undo a size the user has chosen since.
     private bool _defaultSizeApplied;
+    // Swallows the release of an Esc pressed during name entry (the press was the entry's Cancel).
+    private readonly EscapeGuard _escapeGuard = new();
 
     // Asset locations, relative to the current directory (Program.cs sets it to AppContext.BaseDirectory).
     // Shared with AssetPathTests, which checks them against the build output.
@@ -231,33 +238,176 @@ public sealed class RunnyApp : IApplication
     }
 
     /// <summary>
-    /// One update's mouse input: every button field comes from yak2d's per-update flags; <see cref="StepInput"/>
+    /// One update's mouse input in <see cref="InputMode.Menu"/> (no Space merge); see
+    /// <see cref="SampleInput(IInput, WindowLayout, InputMode)"/>.
+    /// </summary>
+    public static FrameInput SampleInput(IInput input, WindowLayout layout) =>
+        SampleInput(input, layout, InputMode.Menu);
+
+    /// <summary>
+    /// One update's input: every mouse button field comes from yak2d's per-update flags; <see cref="StepInput"/>
     /// latches the edges between steps. The real mouse is mapped from window pixels to game pixels through the
     /// letterbox (<see cref="WindowLayout.WindowToGame"/>); a pointer in a black bar is "not over the window" (not
     /// clamped), so a click there is ignored like a click outside the window. The game reads only the left button;
-    /// touch is not ported (Q7).
+    /// touch is not ported (Q7). In <see cref="InputMode.Game"/> (in game and on Click To Play) Space is ORed into the
+    /// three left fields, before the input recorder sees them, so a held Space is a held button (long jump) and the
+    /// replay log can't tell them apart. The mouse and Space edges are ORed: a Space release while the mouse button is
+    /// still down gives <c>LeftReleased</c> with <c>LeftHeld</c> still true. That is harmless (every site acts on the
+    /// release alone, the jump on the held) and is not suppressed. On menus and on the Set Name screen Space is not
+    /// merged; the keys pressed this frame go to <see cref="FrameInput.TypedKeys"/> instead
+    /// (<see cref="TypedKeysThisFrame"/>).
     /// </summary>
-    public static FrameInput SampleInput(IInput input, WindowLayout layout)
+    public static FrameInput SampleInput(IInput input, WindowLayout layout, InputMode mode)
     {
         var (game, inside) = layout.WindowToGame(input.MousePosition);
+        var leftPressed = input.WasMousePressedThisFrame(MouseButton.Left);
+        var leftReleased = input.WasMouseReleasedThisFrame(MouseButton.Left);
+        var leftHeld = input.IsMouseCurrentlyPressed(MouseButton.Left);
+        if (mode == InputMode.Game)
+        {
+            leftPressed |= input.WasKeyPressedThisFrame(KeyCode.Space);
+            leftReleased |= input.WasKeyReleasedThisFrame(KeyCode.Space);
+            leftHeld |= input.IsKeyCurrentlyPressed(KeyCode.Space);
+        }
+
         return new FrameInput(
-            LeftPressed: input.WasMousePressedThisFrame(MouseButton.Left),
-            LeftReleased: input.WasMouseReleasedThisFrame(MouseButton.Left),
-            LeftHeld: input.IsMouseCurrentlyPressed(MouseButton.Left),
+            LeftPressed: leftPressed,
+            LeftReleased: leftReleased,
+            LeftHeld: leftHeld,
             RightPressed: input.WasMousePressedThisFrame(MouseButton.Right),
             RightReleased: input.WasMouseReleasedThisFrame(MouseButton.Right),
             RightHeld: input.IsMouseCurrentlyPressed(MouseButton.Right),
             MousePosition: game,
-            MouseOverWindow: input.IsMouseOverWindow && inside);
+            MouseOverWindow: input.IsMouseOverWindow && inside,
+            TypedKeys: TypedKeysThisFrame(input, mode));
+    }
+
+    // Every key that can map to a character (KeyToChar), in the order a frame's presses are queued.
+    private static readonly KeyCode[] TypedKeyCodes =
+    [
+        KeyCode.A, KeyCode.B, KeyCode.C, KeyCode.D, KeyCode.E, KeyCode.F, KeyCode.G, KeyCode.H, KeyCode.I,
+        KeyCode.J, KeyCode.K, KeyCode.L, KeyCode.M, KeyCode.N, KeyCode.O, KeyCode.P, KeyCode.Q, KeyCode.R,
+        KeyCode.S, KeyCode.T, KeyCode.U, KeyCode.V, KeyCode.W, KeyCode.X, KeyCode.Y, KeyCode.Z,
+        KeyCode.Number0, KeyCode.Number1, KeyCode.Number2, KeyCode.Number3, KeyCode.Number4,
+        KeyCode.Number5, KeyCode.Number6, KeyCode.Number7, KeyCode.Number8, KeyCode.Number9,
+        KeyCode.Keypad0, KeyCode.Keypad1, KeyCode.Keypad2, KeyCode.Keypad3, KeyCode.Keypad4,
+        KeyCode.Keypad5, KeyCode.Keypad6, KeyCode.Keypad7, KeyCode.Keypad8, KeyCode.Keypad9,
+        KeyCode.Space, KeyCode.BackSpace, KeyCode.Enter, KeyCode.KeypadEnter, KeyCode.Escape,
+    ];
+
+    /// <summary>The keys <see cref="TypedKeysThisFrame"/> asks about, in queue order.</summary>
+    public static IReadOnlyList<KeyCode> TypedKeyTable => TypedKeyCodes;
+
+    /// <summary>
+    /// A key as a typed character, by key position (no Shift, Caps Lock or layout awareness; no repeat). In
+    /// <see cref="InputMode.Game"/> nothing maps. In <see cref="InputMode.Menu"/> only Space maps, to <c>' '</c> (the
+    /// screen's default button). In <see cref="InputMode.TextEntry"/>: A-Z → <c>'A'</c>-<c>'Z'</c>, the number row and
+    /// the keypad digits → <c>'0'</c>-<c>'9'</c>, Space → <c>'_'</c>, Backspace → <c>'\b'</c> (DEL), Enter (only
+    /// with neither Alt held: Alt+Enter is the fullscreen toggle) and keypad Enter → <c>'\n'</c> (O.K.), Esc →
+    /// <c>'\x1b'</c> (Cancel). Anything else is null.
+    /// </summary>
+    public static char? KeyToChar(KeyCode key, bool altHeld, InputMode mode)
+    {
+        switch (mode)
+        {
+            case InputMode.Menu:
+                return key == KeyCode.Space ? ' ' : null;
+            case InputMode.TextEntry:
+                break;
+            default:
+                return null;
+        }
+
+        switch (key)
+        {
+            case KeyCode.A: return 'A';
+            case KeyCode.B: return 'B';
+            case KeyCode.C: return 'C';
+            case KeyCode.D: return 'D';
+            case KeyCode.E: return 'E';
+            case KeyCode.F: return 'F';
+            case KeyCode.G: return 'G';
+            case KeyCode.H: return 'H';
+            case KeyCode.I: return 'I';
+            case KeyCode.J: return 'J';
+            case KeyCode.K: return 'K';
+            case KeyCode.L: return 'L';
+            case KeyCode.M: return 'M';
+            case KeyCode.N: return 'N';
+            case KeyCode.O: return 'O';
+            case KeyCode.P: return 'P';
+            case KeyCode.Q: return 'Q';
+            case KeyCode.R: return 'R';
+            case KeyCode.S: return 'S';
+            case KeyCode.T: return 'T';
+            case KeyCode.U: return 'U';
+            case KeyCode.V: return 'V';
+            case KeyCode.W: return 'W';
+            case KeyCode.X: return 'X';
+            case KeyCode.Y: return 'Y';
+            case KeyCode.Z: return 'Z';
+            case KeyCode.Number0:
+            case KeyCode.Keypad0: return '0';
+            case KeyCode.Number1:
+            case KeyCode.Keypad1: return '1';
+            case KeyCode.Number2:
+            case KeyCode.Keypad2: return '2';
+            case KeyCode.Number3:
+            case KeyCode.Keypad3: return '3';
+            case KeyCode.Number4:
+            case KeyCode.Keypad4: return '4';
+            case KeyCode.Number5:
+            case KeyCode.Keypad5: return '5';
+            case KeyCode.Number6:
+            case KeyCode.Keypad6: return '6';
+            case KeyCode.Number7:
+            case KeyCode.Keypad7: return '7';
+            case KeyCode.Number8:
+            case KeyCode.Keypad8: return '8';
+            case KeyCode.Number9:
+            case KeyCode.Keypad9: return '9';
+            case KeyCode.Space: return '_';
+            case KeyCode.BackSpace: return '\b';
+            case KeyCode.Enter: return altHeld ? null : '\n';
+            case KeyCode.KeypadEnter: return '\n';
+            case KeyCode.Escape: return '\x1b';
+            default: return null;
+        }
+    }
+
+    /// <summary>
+    /// The keys pressed this frame (press, not release) as characters (<see cref="KeyToChar"/>), in
+    /// <see cref="TypedKeyTable"/> order; across frames <see cref="StepInput"/> keeps the order.
+    /// </summary>
+    public static string TypedKeysThisFrame(IInput input, InputMode mode)
+    {
+        if (mode == InputMode.Game)
+        {
+            return "";
+        }
+
+        var altHeld = input.IsKeyCurrentlyPressed(KeyCode.AltLeft) || input.IsKeyCurrentlyPressed(KeyCode.AltRight);
+        var typed = new System.Text.StringBuilder();
+        foreach (var code in TypedKeyCodes)
+        {
+            if (input.WasKeyPressedThisFrame(code) && KeyToChar(code, altHeld, mode) is { } c)
+            {
+                typed.Append(c);
+            }
+        }
+
+        return typed.ToString();
     }
 
     /// <summary>
     /// The fullscreen keys: F11 released, or Enter released while either Alt is held, toggles between borderless
-    /// fullscreen and <see cref="DisplayState.Normal"/>; Esc released in borderless fullscreen goes back to Normal.
-    /// Anything else, or a check run, gives null (no change). Exclusive fullscreen is never chosen.
+    /// fullscreen and <see cref="DisplayState.Normal"/>; Esc released in borderless fullscreen goes back to Normal,
+    /// except while <paramref name="textEntryActive"/> (Esc is the name entry's Cancel there; F11 and Alt+Enter still
+    /// toggle). Anything else, or a check run, gives null (no change). Exclusive fullscreen is never chosen.
     /// </summary>
     public static DisplayState? NextDisplayState(
-        DisplayState current, bool f11Released, bool enterReleased, bool altHeld, bool escReleased, bool checkMode)
+        DisplayState current, bool f11Released, bool enterReleased, bool altHeld, bool escReleased, bool checkMode,
+        bool textEntryActive = false)
     {
         if (checkMode)
         {
@@ -269,7 +419,7 @@ public sealed class RunnyApp : IApplication
             return current == DisplayState.BorderlessFullScreen ? DisplayState.Normal : DisplayState.BorderlessFullScreen;
         }
 
-        if (escReleased && current == DisplayState.BorderlessFullScreen)
+        if (escReleased && !textEntryActive && current == DisplayState.BorderlessFullScreen)
         {
             return DisplayState.Normal;
         }
@@ -439,21 +589,31 @@ public sealed class RunnyApp : IApplication
         // MiniAudioEx requires AudioContext.Update() every frame (skipped when the device didn't start).
         _audio.Update(MiniAudioBackend.UpdateContext);
 
+        // The keyboard's meaning (menu / in game / name entry) is decided once per frame, here at frame start, from the
+        // current scene's state before any step runs. A frame that runs zero or two steps uses this frame-start mode:
+        // its keys are sampled under it, the first step consumes them and a second step sees none.
+        var mode = _scenes.Current.InputMode;
+        var textEntry = mode == InputMode.TextEntry;
+
         // Whole fixed steps in the original order (core.js:378-386); see GameLoop.
-        _loop.Frame(timeSinceLastUpdateSeconds, SampleInput(services.Input, _layout));
+        _loop.Frame(timeSinceLastUpdateSeconds, SampleInput(services.Input, _layout, mode));
 
         // Debug: cycle scenes (RUNNY_DEBUG=1 only).
         HandleDebugKeys(_debug.Enabled, services.Input.WasKeyReleasedThisFrame(KeyCode.Tab), _scenes, _sound);
 
-        // F11 / Alt+Enter / Esc: borderless fullscreen (off in check runs).
+        // F11 / Alt+Enter / Esc: borderless fullscreen (off in check runs). Esc during name entry is Cancel: it never
+        // leaves fullscreen, and the release of an Esc pressed during name entry is swallowed (EscapeGuard).
         var input = services.Input;
+        var escReleased = _escapeGuard.FilterRelease(
+            input.WasKeyPressedThisFrame(KeyCode.Escape), input.WasKeyReleasedThisFrame(KeyCode.Escape), textEntry);
         var next = NextDisplayState(
             services.Display.DisplayState,
             input.WasKeyReleasedThisFrame(KeyCode.F11),
             input.WasKeyReleasedThisFrame(KeyCode.Enter),
             input.IsKeyCurrentlyPressed(KeyCode.AltLeft) || input.IsKeyCurrentlyPressed(KeyCode.AltRight),
-            input.WasKeyReleasedThisFrame(KeyCode.Escape),
-            _window.CheckMode);
+            escReleased,
+            _window.CheckMode,
+            textEntryActive: textEntry);
         if (next is { } state)
         {
             services.Display.SetDisplayState(state);

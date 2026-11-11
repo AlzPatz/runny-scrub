@@ -56,10 +56,27 @@ size.
 
 ## Controls
 
-The game is played with the left mouse button only (its release and holding it down); the menus, including the
-on-screen keyboard of the name entry, are clicked with it too. Touch is not supported. The game reads no keyboard
-key. The only keys the app handles are the window's: F11 or Alt+Enter (borderless fullscreen), Esc (leave
-fullscreen), and Tab, which skips to the next scene only with `RUNNY_DEBUG=1` (a hard audio cut).
+The game is played with the left mouse button (its release and holding it down) or Space; the menus, including the
+on-screen keyboard of the name entry, are clicked with the mouse. Touch is not supported. Space on each screen:
+
+| Screen | Space does |
+|---|---|
+| Click To Play | proceeds (Space is the left button there) |
+| Splash | nothing |
+| Main menu | Play, wherever the pointer is |
+| View Champions | Back |
+| Set Name | types `_` |
+| End screen (the table with Re-Try and Quit) | Re-Try, wherever the pointer is |
+| In game | the left button: press to jump, hold for a long jump |
+| Menu transitions, the start box, the death and "Score Uploaded..." screens | nothing (a click does nothing there either) |
+
+The Set Name screen also takes typed keys: A-Z (always upper case) and 0-9 (number row or keypad), Backspace deletes,
+Enter (or keypad Enter) is O.K., Esc is Cancel. Names stop at 12 characters, typed or clicked; a longer name saved
+by an older version is shown as it is. Keys are read by position (no keyboard-layout awareness) and don't repeat when
+held.
+
+The window's keys: F11 or Alt+Enter (borderless fullscreen), Esc (leave fullscreen; not while typing a name, where
+Esc is Cancel), and Tab, which skips to the next scene only with `RUNNY_DEBUG=1` (a hard audio cut).
 
 The game loads no sounds (`game.js:43` loads none). If the audio device can't be started anyway, the app prints one
 `audio unavailable:` line on stderr and runs silent.
