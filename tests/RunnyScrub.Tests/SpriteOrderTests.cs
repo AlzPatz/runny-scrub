@@ -7,11 +7,17 @@ public class SpriteOrderTests
 {
     private static SpriteBatch NewBatch() => new(new Dictionary<string, BitmapFont>());
 
+    // Each helper quad gets its own x (1 wide, 2 apart), so no quad covers another and Flush's same-depth cull keeps
+    // them all; these tests are about order and depths only.
+    private static int _slot;
+
+    private static float NextX() => Interlocked.Increment(ref _slot) * 2f;
+
     private static void World(SpriteBatch b, string tex, float depth) =>
-        b.Draw(tex, 0f, 0f, 1f, 1f, 0f, depth, 1f, 1f, 1f, 1f, 0f, 0f, 1f, 1f);
+        b.Draw(tex, NextX(), 0f, 1f, 1f, 0f, depth, 1f, 1f, 1f, 1f, 0f, 0f, 1f, 1f);
 
     private static void Gui(SpriteBatch b, string tex, float depth) =>
-        b.DrawGui(tex, 0f, 0f, 1f, 1f, 0f, depth, 1f, 1f, 1f, 1f, 0f, 0f, 1f, 1f);
+        b.DrawGui(tex, NextX(), 0f, 1f, 1f, 0f, depth, 1f, 1f, 1f, 1f, 0f, 0f, 1f, 1f);
 
     [Fact]
     public void World_SortsByDepthDescending_TiesKeepSubmissionOrder()

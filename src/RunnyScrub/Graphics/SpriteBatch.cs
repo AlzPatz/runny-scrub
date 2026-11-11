@@ -173,12 +173,20 @@ public sealed class SpriteBatch(IReadOnlyDictionary<string, BitmapFont> fonts)
     /// drawn over the world; equal depths keep submission order (later on top). Quad i of N gets yak2d Depth
     /// (N − i) / (N + 1): unique, strictly decreasing, strictly inside (0, 1), all on one layer. Clears the pending
     /// requests.
+    /// <para>
+    /// Before the depths are assigned, each list (world and GUI separately) drops a request whose quad bounds lie
+    /// inside the bounds of an earlier kept request with the same JS depth. This is the JS depth rule for the fully
+    /// covered case: the original writes depth over every quad's whole rect (no shader discards) and tests with the
+    /// default <c>LESS</c> (<c>graphics.js:361</c>), so a later quad at the same depth over an earlier one is rejected.
+    /// yak2d tests <c>LessEqual</c> and sorts by depth, so the cull has to happen here. A partial overlap at equal
+    /// depth still draws both quads (a known approximation), and the earlier submission wins regardless of texture.
+    /// </para>
     /// </summary>
     public IReadOnlyList<SpriteQuad> Flush()
     {
         // OrderByDescending is a stable sort.
-        var ordered = _world.OrderByDescending(q => q.JsDepth)
-            .Concat(_gui.OrderByDescending(q => q.JsDepth))
+        var ordered = CullCovered(_world.OrderByDescending(q => q.JsDepth).ToList())
+            .Concat(CullCovered(_gui.OrderByDescending(q => q.JsDepth).ToList()))
             .ToList();
         _world.Clear();
         _gui.Clear();
@@ -191,6 +199,63 @@ public sealed class SpriteBatch(IReadOnlyDictionary<string, BitmapFont> fonts)
         }
 
         return quads;
+    }
+
+    // Slack on the containment test, in yak2d units (pixels for GUI). Provisional: identical requests produce bitwise
+    // equal corners, so this only has to absorb rounding between different rects that share an edge.
+    private const float CoverEpsilon = 1e-3f;
+
+    /// <summary>
+    /// The JS LESS rule for fully covered quads (see <see cref="Flush"/>): over one depth-sorted list, drops a request
+    /// whose axis-aligned bounds lie inside those of an earlier kept request with the same JS depth.
+    /// </summary>
+    private static List<Request> CullCovered(List<Request> sorted)
+    {
+        var kept = new List<Request>(sorted.Count);
+        var sameDepth = new List<(Vector2 Min, Vector2 Max)>();
+        var runDepth = float.NaN;
+        foreach (var request in sorted)
+        {
+            // The list is sorted by depth, so equal depths are contiguous: only the current run can cover.
+            if (request.JsDepth != runDepth)
+            {
+                runDepth = request.JsDepth;
+                sameDepth.Clear();
+            }
+
+            var (min, max) = Bounds(request.Quad.Positions);
+            var covered = false;
+            foreach (var (keptMin, keptMax) in sameDepth)
+            {
+                if (min.X >= keptMin.X - CoverEpsilon && min.Y >= keptMin.Y - CoverEpsilon
+                    && max.X <= keptMax.X + CoverEpsilon && max.Y <= keptMax.Y + CoverEpsilon)
+                {
+                    covered = true;
+                    break;
+                }
+            }
+
+            if (!covered)
+            {
+                kept.Add(request);
+                sameDepth.Add((min, max));
+            }
+        }
+
+        return kept;
+    }
+
+    private static (Vector2 Min, Vector2 Max) Bounds(Vector2[] positions)
+    {
+        var min = positions[0];
+        var max = positions[0];
+        for (var i = 1; i < positions.Length; i++)
+        {
+            min = Vector2.Min(min, positions[i]);
+            max = Vector2.Max(max, positions[i]);
+        }
+
+        return (min, max);
     }
 
     private void LayOut(
