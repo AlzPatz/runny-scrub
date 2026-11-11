@@ -5,10 +5,13 @@ namespace RunnyScrub.Graphics;
 /// <summary>
 /// The swDraw quads of the shockwave gradient buffer (<c>graphics.js:1381-1415</c> renderShockWaveGradient,
 /// <c>graphics.js:2079-2167</c> updateShockWaveBuffer, <c>fx/shockwave.vert</c>/<c>.frag</c>): each live wave is a
-/// "shockwave" (<c>explode_displace.png</c>) quad of Size×Size centred on (X, Y), rotation 0, UVs (0,0)-(1,1), with
-/// premultiplied colour (i, i, i, i). Screen-space waves are converted to the world with the drawn step's camera
+/// "shockwave" (<c>explode_displace.png</c>) quad of Size×Size centred on (X, Y), rotation 0, UVs (0,1)-(1,0) (the
+/// map flipped vertically), with premultiplied colour (i, i, i, i). Screen-space waves are converted to the world with the drawn step's camera
 /// through <see cref="SpriteBatch.DrawScreenToWorld"/> (<c>returnWorldPoint</c>, size ×1/zoom,
 /// <c>graphics.js:2099-2108</c>). The quads are drawn with the world camera (zoom included) into the 400×300 buffer.
+/// Unlike sprites, this quad is flipped: the JS uploads textures with <c>UNPACK_FLIP_Y_WEBGL</c>
+/// (<c>graphics.js:357</c>) and sprites undo that with <c>1 - y</c> in requestDraw, but updateShockWaveBuffer writes
+/// texcoord (0,0) on the top-left vertex (<c>graphics.js:2131-2147</c>), so the original draws the map upside down.
 /// </summary>
 /// <remarks>
 /// Correct alpha (Q27, E1): <see cref="SpriteBatch.TryMakeTint"/> turns (i, i, i, i) into the straight tint
@@ -50,11 +53,11 @@ public static class ShockwaveQuads
             {
                 // graphics.js:2099-2108: returnWorldPoint, halfs *= camera_one_over_zoom.
                 batch.DrawScreenToWorld(
-                    Texture, w.X, w.Y, w.Size, w.Size, 0f, DepthFor(w.Slot), i, i, i, i, 0f, 0f, 1f, 1f);
+                    Texture, w.X, w.Y, w.Size, w.Size, 0f, DepthFor(w.Slot), i, i, i, i, 0f, 1f, 1f, 0f);
             }
             else
             {
-                batch.Draw(Texture, w.X, w.Y, w.Size, w.Size, 0f, DepthFor(w.Slot), i, i, i, i, 0f, 0f, 1f, 1f);
+                batch.Draw(Texture, w.X, w.Y, w.Size, w.Size, 0f, DepthFor(w.Slot), i, i, i, i, 0f, 1f, 1f, 0f);
             }
         }
     }
