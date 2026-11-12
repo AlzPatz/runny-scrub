@@ -533,16 +533,17 @@ public class GameLoopTests
             },
             time);
 
-        // One step per frame whatever the dt: 1/144, 0.05 (capped at 1/30) and 1 ms (no floor in the loop).
+        // A dt of 1/60 or less is one step of that dt: 1/144 and 1 ms (no floor in the loop). 0.05 is capped at 1/30
+        // and split into two equal steps of exactly 1/60 (the double; halving 1.0/30.0 is exact).
         Assert.Equal(1, loop.Frame(1f / 144f, NoInput));
-        Assert.Equal(1, loop.Frame(0.05f, NoInput));
+        Assert.Equal(2, loop.Frame(0.05f, NoInput));
         Assert.Equal(1, loop.Frame(0.001f, NoInput));
         // No step for a zero or non-finite dt.
         Assert.Equal(0, loop.Frame(0f, NoInput));
         Assert.Equal(0, loop.Frame(float.NaN, NoInput));
 
-        Assert.Equal(new[] { (double)(1f / 144f), 1.0 / 30.0, (double)0.001f }, scene.Seconds);
-        Assert.Equal(3, loop.Tick);
+        Assert.Equal(new[] { (double)(1f / 144f), 1.0 / 60.0, 1.0 / 60.0, (double)0.001f }, scene.Seconds);
+        Assert.Equal(4, loop.Tick);
         // holdSteps (frame capture) is never asked under the variable step.
         Assert.Equal(0, holdAsked);
     }

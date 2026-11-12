@@ -15,7 +15,7 @@ dotnet run --project src/RunnyScrub
 
 Every package is restored from the local NuGet cache; there is no `nuget.config` and no RuntimeIdentifier.
 
-Normal play runs the sim once per displayed frame at the display's rate (each step's dt capped at 1/30 s); check runs (any `RUNNY_SHOT_*`, `RUNNY_INPUT_SCRIPT` or `RUNNY_AUTOCLICK_TICKS`) run it at a fixed 1/60 step.
+Normal play runs the sim at the display's rate: each displayed frame's dt is capped at 1/30 s and split into equal steps of at most 1/60 s (a 1/30 s frame is two steps, a frame of 1/60 s or less one); check runs (any `RUNNY_SHOT_*`, `RUNNY_INPUT_SCRIPT` or `RUNNY_AUTOCLICK_TICKS`) run it at a fixed 1/60 step.
 
 ## Assets
 

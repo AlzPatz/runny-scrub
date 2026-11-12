@@ -81,8 +81,9 @@ public class FrameDeltaUsageTests
             .ToList();
         const string feed = "_clock.Advance(dtSeconds)";
         // Changed for the variable time step: the variable path's one other use, setting the step's time from the
-        // frame's dt (StepTime.Set caps it at 1/30 and refuses a non-finite or non-positive dt), is also allowed.
-        const string variableFeed = "_time.Set(dtSeconds)";
+        // frame's dt, is also allowed: StepTime.SetFrame caps it at 1/30, refuses a non-finite or non-positive dt and
+        // returns the frame's substep count (at most 2).
+        const string variableFeed = "_time.SetFrame(dtSeconds)";
 
         var other = lines
             .Where(l => !l.Contains("Frame(float dtSeconds", StringComparison.Ordinal)

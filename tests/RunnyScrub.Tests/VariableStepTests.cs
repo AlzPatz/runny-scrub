@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RunnyScrub.Audio;
 using RunnyScrub.Engine;
 using RunnyScrub.Graphics;
 using RunnyScrub.Scenes;
@@ -9,9 +10,9 @@ using RunnyScrub.Score;
 namespace RunnyScrub.Tests;
 
 /// <summary>
-/// The variable time step (normal play: one step per displayed frame with that frame's dt, capped at 1/30): the time
-/// source, fixed runs unchanged byte for byte, the sites scaled by real time, the submission's mark, its consistency
-/// check and the replay's refusal.
+/// The variable time step (normal play: each displayed frame's dt, capped at 1/30, run as equal steps of at most 1/60):
+/// the time source, the substeps, fixed runs unchanged byte for byte, the sites scaled by real time, the submission's
+/// mark, its consistency check and the replay's refusal.
 /// </summary>
 public class VariableStepTests
 {
@@ -62,17 +63,21 @@ public class VariableStepTests
     public void FixedRun_IsByteIdentical()
     {
         // One built as today (no StepTime anywhere), one given StepTime.Fixed explicitly everywhere; the Default
-        // tuning, so the ramp (RampTime's fixed branch) runs too.
-        var today = new HeadlessGame(Tuning.Default, 4242u) { RunEffects = true };
-        var given = new HeadlessGame(Tuning.Default, 4242u, StepTime.Fixed) { RunEffects = true };
+        // tuning, so the ramp (RampTime's fixed branch) runs too. Both with the menu built first (withMenu).
+        var today = new HeadlessGame(Tuning.Default, 4242u, withMenu: true) { RunEffects = true };
+        var given = new HeadlessGame(Tuning.Default, 4242u, StepTime.Fixed, withMenu: true) { RunEffects = true };
         var startedAt = new DateTimeOffset(2026, 11, 12, 0, 0, 0, TimeSpan.Zero);
         today.Logic.Clock = () => startedAt;
         given.Logic.Clock = () => startedAt;
 
-        // Up to 3000 steps, stopping once the submitted message starts going out: the headless game (as ReplayDriver
-        // builds it) never initialises the menu, so it has no Director.TitleText, which the end-stats screen after that
-        // message needs. By then the run has died, been submitted and had its reply shown.
-        for (var i = 0; i < 3000 && today.Logic.State != "game_end_remove_submitted_msg"; i++)
+        // All 3000 steps, past game end. The cause of the earlier failure past game end: without the menu,
+        // Director.TitleText is null in the headless game (only the "main_in" entry's CreateMenuButtons builds it, and
+        // the replay-shaped build goes straight to "game"), so the step that leaves game_end_remove_submitted_msg
+        // throws a NullReferenceException at GameLogic's _director.TitleText!.SetText(RunningIsFutileText). That
+        // exception is what failed the test, not a fixed-mode difference: both builds resolve to the same
+        // StepTime.Fixed singleton in every component, the clock is pinned above and there is no score board. Building
+        // the menu first (as the app's main_in does) gives the end-stats screen its title and buttons.
+        for (var i = 0; i < 3000; i++)
         {
             // Scripted: held for 9 steps out of every 53.
             var held = i % 53 < 9;
@@ -269,6 +274,92 @@ public class VariableStepTests
         var apex60 = HeldApex(1f / 60f);
         var apex144 = HeldApex(1f / 144f);
         Assert.True(Math.Abs(apex60 - apex144) <= 3.0, $"apex 1/60: {apex60} px, 1/144: {apex144} px");
+    }
+
+    /// <summary>A scene that steps one runner with the left button held, its step length from the time (as MainScene).</summary>
+    private sealed class RunnerScene(StepTime time, Character c) : IScene
+    {
+        public string Name => "Runner";
+
+        public void Enter() { }
+
+        public void Update(StepContext ctx)
+        {
+            c.Seconds = time.Seconds;
+            c.Update(true);
+        }
+
+        public void Draw(SceneDrawContext ctx) { }
+
+        public void Exit() { }
+    }
+
+    [Fact]
+    public void GameLoop_OneThirtiethFrame_IsTwoFixedSteps()
+    {
+        // The same start for both: on the long platform, running from rest (below the target, so the acceleration
+        // runs too), the left button held.
+        var fixedRunner = OnLongPlatform();
+        fixedRunner.State = "running";
+        fixedRunner.SpeedX = 0.0;
+        var variableRunner = OnLongPlatform();
+        variableRunner.State = "running";
+        variableRunner.SpeedX = 0.0;
+
+        // Fixed: two 1/60 steps at the runner's default step (step 1 jumps, step 2 integrates Y under held gravity).
+        fixedRunner.Update(true);
+        fixedRunner.Update(true);
+
+        // Variable: one 1/30 frame through the real loop.
+        var time = StepTime.Variable();
+        var scenes = new SceneManager([new RunnerScene(time, variableRunner)]);
+        scenes.Start();
+        var loop = new GameLoop(
+            scenes, new SoundManager(new FakeSoundBackend()), new GameCamera(), new StepInput([]), time: time);
+        Assert.Equal(2, loop.Frame(1f / 30f, new FrameInput(false, false, false, false, false, false, Vector2.Zero)));
+
+        Assert.Equal(fixedRunner.State, variableRunner.State);
+        Assert.Equal(fixedRunner.StateJump, variableRunner.StateJump);
+        Assert.Equal(fixedRunner.AnimationFrame, variableRunner.AnimationFrame);
+        Assert.Equal(fixedRunner.PlatformCurrent, variableRunner.PlatformCurrent);
+        Assert.Equal(fixedRunner.PlatformNext, variableRunner.PlatformNext);
+        Assert.Equal(fixedRunner.JumpHeldInAir, variableRunner.JumpHeldInAir);
+        Assert.Equal(fixedRunner.PlatformsLanded, variableRunner.PlatformsLanded);
+
+        // The fixed step is the float 1/60 widened, the substep the double 1/60 (they differ by ~9e-10 s); over two
+        // steps at ≤ 1400 px/s² (gravity; CharacterAcc 1200) and ≤ 475 px/s the gap is under 3e-6, so 1e-5 is not a loose bound. A single 1/30 step
+        // leaves a different state (the jump step has no Y movement, so PositionY would still be the start's).
+        Assert.True(Math.Abs(fixedRunner.PositionX - variableRunner.PositionX) <= 1e-5, $"{fixedRunner.PositionX} vs {variableRunner.PositionX}");
+        Assert.True(Math.Abs(fixedRunner.PositionY - variableRunner.PositionY) <= 1e-5, $"{fixedRunner.PositionY} vs {variableRunner.PositionY}");
+        Assert.True(Math.Abs(fixedRunner.SpeedX - variableRunner.SpeedX) <= 1e-5, $"{fixedRunner.SpeedX} vs {variableRunner.SpeedX}");
+        Assert.True(Math.Abs(fixedRunner.SpeedY - variableRunner.SpeedY) <= 1e-5, $"{fixedRunner.SpeedY} vs {variableRunner.SpeedY}");
+        Assert.True(
+            Math.Abs(fixedRunner.AnimationFrametimecount - variableRunner.AnimationFrametimecount) <= 1e-5,
+            $"{fixedRunner.AnimationFrametimecount} vs {variableRunner.AnimationFrametimecount}");
+    }
+
+    [Fact]
+    public void VariableRun_WithSubsteps_SubmissionIsConsistent()
+    {
+        var time = StepTime.Variable();
+        var game = new HeadlessGame(Tuning.Default, 4242u, time);
+        var frames = 0;
+        var steps = 0;
+        for (var i = 0; game.Logic.LastSubmission is null; i++)
+        {
+            Assert.True(i < 100_000, "the runner never died");
+            frames++;
+            steps += game.Frame(false, i % 2 == 0 ? 1f / 30f : 1f / 144f);
+        }
+
+        // The 1/30 frames ran two steps each.
+        Assert.True(steps > frames, $"{steps} steps in {frames} frames");
+        var s = game.Logic.LastSubmission!;
+        Assert.Equal("variable", s.TimeStep);
+        Assert.Equal(game.Logic.GameSteps, s.Steps);
+        Assert.Equal(game.Logic.GameSeconds, s.Seconds);
+        Assert.True(s.Seconds <= s.Steps * StepTime.MaxSeconds, $"{s.Seconds} s in {s.Steps} steps");
+        Assert.True(SubmissionCheck.IsConsistent(s));
     }
 
     private static WorldEnvironment MakeEnvironment(Tuning tuning, StepTime time)

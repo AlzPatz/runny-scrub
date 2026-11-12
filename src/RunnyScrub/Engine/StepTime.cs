@@ -3,8 +3,9 @@ namespace RunnyScrub.Engine;
 /// <summary>
 /// The length of the step being run. <see cref="Fixed"/> is today's fixed 1/60 step (check runs, capture, lockstep,
 /// tests and anything built without a time), immutable and bitwise <c>(double)FixedStepClock.StepSeconds</c>.
-/// <see cref="Variable"/> is normal play: the sim runs once per displayed frame and <see cref="GameLoop"/> sets the
-/// frame's real dt, capped at <see cref="MaxSeconds"/>, before each step.
+/// <see cref="Variable"/> is normal play: <see cref="GameLoop"/> sets each displayed frame's real dt, capped at
+/// <see cref="MaxSeconds"/>, through <see cref="SetFrame"/>; a frame above 1/60 runs as equal substeps of at most
+/// 1/60 (two at the cap), a frame of 1/60 or less as one step.
 /// </summary>
 public sealed class StepTime
 {
@@ -47,5 +48,22 @@ public sealed class StepTime
 
         Seconds = Math.Min((double)dt, MaxSeconds);
         return true;
+    }
+
+    /// <summary>
+    /// Sets the frame's time and returns the number of equal sim steps the frame runs: 0 for a non-finite or
+    /// non-positive <paramref name="dt"/> (Seconds unchanged, no step); else n = ceil(min(dt, MaxSeconds) / Fixed.Seconds),
+    /// 1 for dt ≤ 1/60 and at most 2 at the 1/30 cap, with Seconds = the capped dt / n. Throws on <see cref="Fixed"/>.
+    /// </summary>
+    internal int SetFrame(float dt)
+    {
+        if (!Set(dt))
+        {
+            return 0;
+        }
+
+        var n = (int)Math.Ceiling(Seconds / Fixed.Seconds);
+        Seconds /= n;
+        return n;
     }
 }

@@ -13,13 +13,17 @@ namespace RunnyScrub.Tests;
 /// update order with one left-held bit per step.
 /// With a <see cref="StepTime"/> every component that advances by the step is given it (as <see cref="MainScene"/>
 /// wires them); without one they are built exactly as before, so they run the fixed step.
+/// With <c>withMenu</c> the menu is built first (<c>Director.ChangeStateMenu("main_in")</c>, as the app's main_in
+/// does) so the end-stats screen's title text and buttons exist and the game can step past
+/// <c>game_end_remove_submitted_msg</c>. Off by default, so the replay-shaped build (BotRunTests and the other
+/// callers) is unchanged.
 /// </summary>
 internal sealed class HeadlessGame
 {
     private readonly GameCamera _camera = new() { Zoom = 0.7f };
     private readonly StepDrawList _draw = new();
 
-    public HeadlessGame(Tuning tuning, uint runSeed, StepTime? time = null)
+    public HeadlessGame(Tuning tuning, uint runSeed, StepTime? time = null, bool withMenu = false)
     {
         Time = time;
         var cosmetic = new Mulberry32(0);
@@ -50,6 +54,11 @@ internal sealed class HeadlessGame
                 Time = time,
             };
         Director.GameLogic = Logic;
+
+        if (withMenu)
+        {
+            Director.ChangeStateMenu("main_in");
+        }
 
         Director.ChangeStateMenu("game");
         Director.UpdateCameraBounds(_camera);
@@ -117,5 +126,19 @@ internal sealed class HeadlessGame
         Character.Seconds = time.Seconds;
         Step(held);
         return true;
+    }
+
+    /// <summary>One variable-step frame as <see cref="GameLoop"/> runs it: the frame's steps from <see cref="StepTime.SetFrame"/>, the runner's step length set, then that many <see cref="Step(bool)"/>. Returns the step count (0 for a refused dt).</summary>
+    public int Frame(bool held, float dt)
+    {
+        var time = Time ?? throw new InvalidOperationException("built without a StepTime");
+        var n = time.SetFrame(dt);
+        Character.Seconds = time.Seconds;
+        for (var i = 0; i < n; i++)
+        {
+            Step(held);
+        }
+
+        return n;
     }
 }

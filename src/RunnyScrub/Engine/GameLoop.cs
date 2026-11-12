@@ -15,8 +15,9 @@ namespace RunnyScrub.Engine;
 /// runs, and the clock's remaining steps for that frame are dropped. Null (the default) never holds.
 /// With <paramref name="time"/> null or <see cref="StepTime.Fixed"/> (check runs, capture, lockstep, tests) a frame
 /// runs the whole 1/60 steps the <see cref="FixedStepClock"/> makes of its dt. With a variable time (normal play) a
-/// frame runs exactly one step of its own dt (capped at <see cref="StepTime.MaxSeconds"/>) when that dt is finite and
-/// positive, else none; <paramref name="holdSteps"/> is never asked then.
+/// frame's dt is capped at <see cref="StepTime.MaxSeconds"/> and the frame runs n = ceil(dt / (1/60)) equal steps of
+/// dt/n (<see cref="StepTime.SetFrame"/>; at most 2 at the cap); a dt of 1/60 or less is one step, a non-finite or
+/// non-positive dt none; <paramref name="holdSteps"/> is never asked then.
 /// </summary>
 public sealed class GameLoop(
     SceneManager scenes,
@@ -60,7 +61,7 @@ public sealed class GameLoop(
         }
         else
         {
-            steps = _time.Set(dtSeconds) ? 1 : 0;
+            steps = _time.SetFrame(dtSeconds);
         }
 
         for (var i = 0; i < steps; i++)
