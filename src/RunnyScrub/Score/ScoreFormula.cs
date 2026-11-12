@@ -11,8 +11,17 @@ namespace RunnyScrub.Score;
 /// (steps × <see cref="FixedStepClock.StepSeconds"/>, see <see cref="SecondsFromSteps"/>); p = distinct platforms
 /// landed on.</para>
 /// <para>D, T and P are the decent bot's medians from the P0 sim (reference a-f1b0c32f32aa0209, README
-/// "Deliverable 3: calibration" and "Operator decisions"), so (D, T, P) itself scores 3·ln 2·1000 ≈ 2079. The operator
-/// kept t although it is redundant with d today (constant run speed). The near-miss term is not adopted.</para>
+/// "Deliverable 3: calibration" and "Operator decisions"), so (D, T, P) itself scores 3·ln 2·1000 ≈ 2079, calibrated at
+/// the constant 475 px/s of the Original tuning. The operator kept t, which under Original is redundant with d (constant
+/// run speed); under a ramp (the Default tuning, <see cref="Tuning.RampSeconds"/>) the run speed rises with t, so t is
+/// no longer redundant with d. The near-miss term is not adopted.</para>
+/// <para>What the Default ramp (480 s, square root, 475 → 600 px/s) adds through the d term for the same survival time
+/// T, against constant 475 px/s: Δ = 1000·ln((16000 + d_ramp) / (16000 + 475·T)), with
+/// d_ramp = 475·T + 125·(2/3)·T^1.5/√480 for T ≤ 480 s and + 125·(T − 480) after:
+/// 34 s +23 (754 px more), 2 min +66 (5000 px), 4 min +103 (14,142 px), 8 min +152 (40,000 px), 10 min +168
+/// (55,000 px). For reference, a linear ramp (d_ramp = 475·T + 125·T²/960) gives +5 / +25 / +56 / +116 / +139 by the
+/// same method. The formula and D, T, P are unchanged; harder layouts under Default should shorten runs, so Original and
+/// Default scores are not comparable for long runs.</para>
 /// </remarks>
 public static class ScoreFormula
 {

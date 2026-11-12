@@ -51,10 +51,9 @@ public static class ReplayDriver
         var fx = new Effects();
         // mainscreen.js:157
         var camera = new GameCamera { Zoom = 0.7f };
-        // The run's gameplay tuning, else Original. The environment's (cosmetic) lightning tuning stays Original.
-        var tuning = submission.GameplayTuning is { } g
-            ? Tuning.Original with { LongJumpGravFactor = g.LongJumpGravFactor }
-            : Tuning.Original;
+        // The run's gameplay tuning (a ramp knob it lacks is Original's), else Original. The environment's (cosmetic)
+        // lightning tuning stays Original.
+        var tuning = submission.GameplayTuning?.ToTuning() ?? Tuning.Original;
         // mainscreen.js:156, 166
         var world = new MainWorld
         {

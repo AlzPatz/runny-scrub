@@ -9,7 +9,9 @@ public class TuningSettingsTests
 {
     // A file that sets every field away from Default and Original.
     private const string EveryField =
-        "{ \"grayscaleAmount\": 0.5, \"lightningMeanSeconds\": 20, \"longJumpGravFactor\": 0.6 }";
+        "{ \"grayscaleAmount\": 0.5, \"lightningMeanSeconds\": 20, \"longJumpGravFactor\": 0.6, " +
+        "\"rampSeconds\": 300, \"difficultyStart\": 0.2, \"difficultyMax\": 0.7, \"speedStart\": 450, " +
+        "\"speedMax\": 550, \"upJumpCapFraction\": 0.8, \"rampExponent\": 0.75 }";
 
     [Theory]
     [InlineData("original", true)]
@@ -72,7 +74,14 @@ public class TuningSettingsTests
             new StringWriter());
 
         Assert.Equal(1, reads);
-        Assert.Equal(new Tuning { GrayscaleAmount = 0.5, LightningMeanSeconds = 20, LongJumpGravFactor = 0.6 }, t);
+        Assert.Equal(
+            new Tuning
+            {
+                GrayscaleAmount = 0.5, LightningMeanSeconds = 20, LongJumpGravFactor = 0.6, RampSeconds = 300,
+                DifficultyStart = 0.2, DifficultyMax = 0.7, SpeedStart = 450, SpeedMax = 550, UpJumpCapFraction = 0.8,
+                RampExponent = 0.75,
+            },
+            t);
     }
 
     [Fact]

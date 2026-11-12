@@ -77,11 +77,76 @@ public sealed class ScoreSubmission
     public GameplayTuning? GameplayTuning { get; set; }
 }
 
-/// <summary>The gameplay fields of a <see cref="Engine.Tuning"/> a submission carries.</summary>
+/// <summary>
+/// The gameplay fields of a <see cref="Engine.Tuning"/> a submission carries: the long-jump gravity and the seven ramp
+/// knobs. A ramp knob that is null (absent from the json, as in every submission made before the ramp) is
+/// <see cref="Engine.Tuning.Original"/>'s value, so such a run replays exactly as it did then.
+/// </summary>
 public sealed class GameplayTuning
 {
     [JsonPropertyOrder(0)]
     public double LongJumpGravFactor { get; set; }
+
+    [JsonPropertyOrder(1)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? RampSeconds { get; set; }
+
+    [JsonPropertyOrder(2)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? DifficultyStart { get; set; }
+
+    [JsonPropertyOrder(3)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? DifficultyMax { get; set; }
+
+    [JsonPropertyOrder(4)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? SpeedStart { get; set; }
+
+    [JsonPropertyOrder(5)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? SpeedMax { get; set; }
+
+    [JsonPropertyOrder(6)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? UpJumpCapFraction { get; set; }
+
+    [JsonPropertyOrder(7)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? RampExponent { get; set; }
+
+    /// <summary>All eight gameplay fields of <paramref name="t"/>.</summary>
+    public static GameplayTuning From(Engine.Tuning t) => new()
+    {
+        LongJumpGravFactor = t.LongJumpGravFactor,
+        RampSeconds = t.RampSeconds,
+        DifficultyStart = t.DifficultyStart,
+        DifficultyMax = t.DifficultyMax,
+        SpeedStart = t.SpeedStart,
+        SpeedMax = t.SpeedMax,
+        UpJumpCapFraction = t.UpJumpCapFraction,
+        RampExponent = t.RampExponent,
+    };
+
+    /// <summary>
+    /// <see cref="Engine.Tuning.Original"/> with these gameplay fields; a null ramp knob keeps Original's value. The
+    /// look fields stay Original's (a replay draws nothing).
+    /// </summary>
+    public Engine.Tuning ToTuning()
+    {
+        var o = Engine.Tuning.Original;
+        return o with
+        {
+            LongJumpGravFactor = LongJumpGravFactor,
+            RampSeconds = RampSeconds ?? o.RampSeconds,
+            DifficultyStart = DifficultyStart ?? o.DifficultyStart,
+            DifficultyMax = DifficultyMax ?? o.DifficultyMax,
+            SpeedStart = SpeedStart ?? o.SpeedStart,
+            SpeedMax = SpeedMax ?? o.SpeedMax,
+            UpJumpCapFraction = UpJumpCapFraction ?? o.UpJumpCapFraction,
+            RampExponent = RampExponent ?? o.RampExponent,
+        };
+    }
 }
 
 /// <summary>The per-step left-held log, encoded by <see cref="InputLogCodec"/>.</summary>

@@ -19,16 +19,31 @@ namespace RunnyScrub.Scenes;
 /// <c>:585</c> (the JS's never-set <c>working_randdrection</c>), so a rolled "random" trend uses the extremities of
 /// the direction it rolled. Q17 kept: <see cref="SetUpForIntro"/> writes its filler platforms at slot
 /// <see cref="NumActivePlatforms"/> (<c>:256</c>).
+/// Speed and difficulty: each build reads the run speed and the difficulty once, at its start
+/// (<see cref="BuildNextPlatform"/>): from <see cref="Planner"/> when one is set (the values at the moment the runner
+/// reaches the take-off edge, so the jump is built for the speed the runner will have), otherwise the world's
+/// <c>CharacterSpeedTarget</c> and <c>DifficultyCurrentScalar</c> as the JS reads them. A skip pair is one build, so
+/// it shares the one plan.
 /// </remarks>
 public sealed class PlatformBuilder(MainWorld main, Director director)
 {
     private const int Max = MainWorld.PlatformMaxNumber;
+
+    // The speed and difficulty this build plans for, read once at the start of BuildNextPlatform.
+    private double _planSpeed = double.NaN;
+    private double _planDifficulty = double.NaN;
 
     /// <summary>
     /// The stream every <c>Math.random</c> of the builder draws from. The main screen sets it to the global stream;
     /// T13 swaps it to the run's own stream at game_init (A3).
     /// </summary>
     public IRandomSource Rng { get; set; } = null!;
+
+    /// <summary>
+    /// The ramp planner the game logic sets at game_init and clears at game_end when the tuning has a ramp. Null: each
+    /// build reads <c>main.CharacterSpeedTarget</c> and <c>main.DifficultyCurrentScalar</c> exactly as the JS does.
+    /// </summary>
+    public IRampPlanner? Planner { get; set; }
 
     // Platform variables (platformbuilder.js:12-32)
     public int NumActivePlatforms { get; private set; }
@@ -472,9 +487,15 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
 
     // ---- PLATFORM BUILDER METHODS -----------------------------------------------------------
 
-    /// <summary><c>buildNextPlatform</c> (<c>platformbuilder.js:451-457</c>).</summary>
+    /// <summary>
+    /// <c>buildNextPlatform</c> (<c>platformbuilder.js:451-457</c>), after reading the speed and difficulty it plans for
+    /// once: the planner's at the take-off edge <see cref="PlatformFurthestRight"/>, or the world's (no planner).
+    /// </summary>
     private void BuildNextPlatform()
     {
+        (_planSpeed, _planDifficulty) = Planner is null
+            ? (main.CharacterSpeedTarget, main.DifficultyCurrentScalar)
+            : Planner.PlanAt(PlatformFurthestRight);
         CheckForTrendChange();
         CalculateInitJumpPeaks();
         ChooseGapCharacteristics();
@@ -490,7 +511,7 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
     {
         // :460
         WorkingTrendChange = Rng.NextDouble();
-        if (WorkingTrendChange < (main.DifficultyCurrentScalar * MainWorld.PlatformTrendChangeScalar))
+        if (WorkingTrendChange < (_planDifficulty * MainWorld.PlatformTrendChangeScalar))
         {
             WorkingLastTrend = LevelCurrentplatformtrend;
             WorkingPass = false;
@@ -538,8 +559,8 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
         WorkingJumpscaledgrav = MainWorld.Gravity * main.Tuning.LongJumpGravFactor;
         WorkingTime2peakMin = MainWorld.CharacterJumpSpeed / MainWorld.Gravity;
         WorkingTime2peakMax = MainWorld.CharacterJumpSpeed / WorkingJumpscaledgrav;
-        MinjumpPeakX = WorkingTime2peakMin * main.CharacterSpeedTarget;
-        MaxjumpPeakX = WorkingTime2peakMax * main.CharacterSpeedTarget;
+        MinjumpPeakX = WorkingTime2peakMin * _planSpeed;
+        MaxjumpPeakX = WorkingTime2peakMax * _planSpeed;
         MinjumpPeakY = (MainWorld.CharacterJumpSpeed * WorkingTime2peakMin) -
                        (0.5 * MainWorld.Gravity * WorkingTime2peakMin * WorkingTime2peakMin);
         MaxjumpPeakY = (MainWorld.CharacterJumpSpeed * WorkingTime2peakMax) -
@@ -551,7 +572,7 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
     {
         // :502-504 an exponential curve on the difficulty used to make the gaps
         var exponent = MainWorld.DifficultyExponentialMin +
-                       (main.DifficultyCurrentScalar * (MainWorld.DifficultyExponentialMax - MainWorld.DifficultyExponentialMin));
+                       (_planDifficulty * (MainWorld.DifficultyExponentialMax - MainWorld.DifficultyExponentialMin));
         WorkingDifficultyboost = Math.Exp(exponent);
 
         switch (LevelCurrentplatformtrend)
@@ -593,14 +614,14 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
         {
             // :533
             WorkingRand = Rng.NextDouble();
-            if (WorkingRand < MainWorld.ProbabilityScalarForSkipJumpGap * main.DifficultyCurrentScalar)
+            if (WorkingRand < MainWorld.ProbabilityScalarForSkipJumpGap * _planDifficulty)
             {
                 WorkingNextPlatformJumpType = "skip";
             }
             else
             {
-                if (WorkingRand < (MainWorld.ProbabilityScalarForSkipJumpGap * main.DifficultyCurrentScalar) +
-                                  (MainWorld.ProbabilityScalarForShortJumpGap * main.DifficultyCurrentScalar))
+                if (WorkingRand < (MainWorld.ProbabilityScalarForSkipJumpGap * _planDifficulty) +
+                                  (MainWorld.ProbabilityScalarForShortJumpGap * _planDifficulty))
                 {
                     WorkingNextPlatformJumpType = "short";
                 }
@@ -690,12 +711,12 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
         Minjumppossible = !(WorkingHeightchange > MinjumpPeakY);
 
         Workingfalltime = Math.Sqrt((2.0 * (MaxjumpPeakY - WorkingHeightchange)) / MainWorld.Gravity);
-        MaxjumpMaxXAtHeightchange = MaxjumpPeakX + (Workingfalltime * main.CharacterSpeedTarget);
+        MaxjumpMaxXAtHeightchange = MaxjumpPeakX + (Workingfalltime * _planSpeed);
 
         if (Minjumppossible)
         {
             Workingfalltime = Math.Sqrt((2.0 * (MinjumpPeakY - WorkingHeightchange)) / MainWorld.Gravity);
-            MinjumpMaxXAtHeightchange = MinjumpPeakX + (Workingfalltime * main.CharacterSpeedTarget);
+            MinjumpMaxXAtHeightchange = MinjumpPeakX + (Workingfalltime * _planSpeed);
         }
         else
         {
@@ -708,9 +729,9 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
     private void CalcExtDown()
     {
         Workingfalltime = Math.Sqrt((2.0 * (MaxjumpPeakY + WorkingHeightchange)) / MainWorld.Gravity);
-        MaxjumpMaxXAtHeightchange = MaxjumpPeakX + (Workingfalltime * main.CharacterSpeedTarget);
+        MaxjumpMaxXAtHeightchange = MaxjumpPeakX + (Workingfalltime * _planSpeed);
         Workingfalltime = Math.Sqrt((2.0 * (MinjumpPeakY + WorkingHeightchange)) / MainWorld.Gravity);
-        MinjumpMaxXAtHeightchange = MinjumpPeakX + (Workingfalltime * main.CharacterSpeedTarget);
+        MinjumpMaxXAtHeightchange = MinjumpPeakX + (Workingfalltime * _planSpeed);
     }
 
     /// <summary><c>createRandomPlatform</c> (<c>platformbuilder.js:623-699</c>).</summary>
@@ -871,13 +892,15 @@ public sealed class PlatformBuilder(MainWorld main, Director director)
         {
             if (left - PlatformFurthestRight > MaxjumpPeakX)
             {
-                // :733-739 further than the peak. The JS lowers it to the jump height itself, not 90 % (kept).
+                // :733-739 further than the peak. K2: a rise above 90 % of the jump height at this distance is lowered
+                // to Tuning.UpJumpCapFraction of it (Original 1.0: the JS's own value, the height itself, exact since
+                // x * 1.0 == x; Default 0.9: the JS comment's 90 %, as the closer-than-the-peak branch below does).
                 var extraDistance = (left - PlatformFurthestRight) - MaxjumpPeakX;
-                var timeForDistance = extraDistance / main.CharacterSpeedTarget;
+                var timeForDistance = extraDistance / _planSpeed;
                 var jumpheightatdistance = MaxjumpPeakY - (0.5 * timeForDistance * timeForDistance * MainWorld.Gravity);
                 if (top - PlatformFurthestTop > 0.9 * jumpheightatdistance)
                 {
-                    top -= (top - PlatformFurthestTop) - jumpheightatdistance;
+                    top -= (top - PlatformFurthestTop) - (main.Tuning.UpJumpCapFraction * jumpheightatdistance);
                 }
             }
             else

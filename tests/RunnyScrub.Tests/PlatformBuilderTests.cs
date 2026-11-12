@@ -187,6 +187,57 @@ public class PlatformBuilderTests
         Assert.Equal(3, builder.LevelLastPlatformIndex);
     }
 
+    // K2's case (createPlatform :733-739): difficulty 0.8, draws :460 trend change (< 0.024), :465 "increasing",
+    // :552 a near-max up height (0.999: a rise of ~181.8 px), :533 endpossible (>= 0.24), :718 width, :771 texture.
+    // The endpossible left lands ~23 px past the long jump's peak, where the jump still reaches ~188.8 px, and the rise
+    // is above 90 % of that (~169.9), so K2 runs. No planner: the world's speed (475) and difficulty (0.8).
+    private static (PlatformBuilder Builder, double Rise, double JumpHeightAtDistance, double Top0) BuildK2Case(
+        Engine.Tuning tuning)
+    {
+        var main = new MainWorld
+        {
+            DifficultyCurrentScalar = 0.8, CharacterSpeedTarget = MainWorld.CharacterSpeedBase, Tuning = tuning,
+        };
+        var builder = new PlatformBuilder(main, Directors.Create())
+        {
+            Rng = new ScriptedRandomSource([0.001, 0.1, 0.999, 0.5, 0.5, 0.5]),
+        };
+        builder.Initialise();
+        var furthestRight = builder.PlatformFurthestRight;
+        var furthestTop = builder.PlatformFurthestTop;
+
+        builder.Update();
+
+        Assert.Equal(0, ((ScriptedRandomSource)builder.Rng).Remaining);
+        Assert.Equal("increasing", builder.LevelCurrentplatformtrend);
+        Assert.Equal("endpossible", builder.WorkingNextPlatformJumpType);
+        Assert.Null(builder.Planner);
+        // The code's own expression order (createPlatform :733-736).
+        var extraDistance = (builder.WorkingLeft0 - furthestRight) - builder.MaxjumpPeakX;
+        Assert.True(extraDistance > 0.0, $"not past the peak: {extraDistance}");
+        var timeForDistance = extraDistance / MainWorld.CharacterSpeedBase;
+        var jumpheightatdistance = builder.MaxjumpPeakY - (0.5 * timeForDistance * timeForDistance * MainWorld.Gravity);
+        var top0 = builder.WorkingTop0;
+        Assert.True(top0 - furthestTop > 0.9 * jumpheightatdistance, $"rise {top0 - furthestTop}, height {jumpheightatdistance}");
+        return (builder, builder.PlatformTop[1] - furthestTop, jumpheightatdistance, top0);
+    }
+
+    [Fact]
+    public void K2_Default_LowersTheRiseTo90PercentOfTheJumpHeightAtTheDistance()
+    {
+        var (builder, rise, jumpheightatdistance, _) = BuildK2Case(Engine.Tuning.Default);
+        Assert.Equal(0.9 * jumpheightatdistance, rise, 1e-3);
+        Assert.Equal(builder.PlatformTop[1], builder.PlatformFurthestTop, 0.001);
+    }
+
+    [Fact]
+    public void K2_Original_IsExactlyTheJsValue_TheJumpHeightItself()
+    {
+        var (builder, _, jumpheightatdistance, top0) = BuildK2Case(Engine.Tuning.Original);
+        // top -= (top - furthestTop) - jumpheightatdistance, stored as float: equality, no tolerance.
+        Assert.Equal((float)(top0 - ((top0 - 0.0) - jumpheightatdistance)), builder.PlatformTop[1]);
+    }
+
     [Fact]
     public void Draw_VisibleActiveSlots_AsPlatformTextures()
     {

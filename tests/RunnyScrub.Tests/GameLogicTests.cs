@@ -21,9 +21,17 @@ public class GameLogicTests
     private sealed class Harness
     {
         public Harness(IScoreBoard? board)
+            : this(board, Tuning.Original)
+        {
+        }
+
+        public Harness(IScoreBoard? board, Tuning tuning)
         {
             Global = new CountingRandom(new Mulberry32(12345));
-            World = new MainWorld { CharacterSpeedTarget = MainWorld.CharacterSpeedBase, DifficultyCurrentScalar = 0.3 };
+            World = new MainWorld
+            {
+                CharacterSpeedTarget = MainWorld.CharacterSpeedBase, DifficultyCurrentScalar = 0.3, Tuning = tuning,
+            };
             Fx = new Effects();
             Director = Directors.Create(Fx, Global);
             Platforms = new PlatformBuilder(World, Director) { Rng = Global };
@@ -534,6 +542,117 @@ public class GameLogicTests
         Assert.Equal(h.Logic.RunSeed, board.Submissions[1].RunSeed);
         Assert.Equal("game_end_submitting_score", h.Logic.State);
         Assert.Equal(new[] { "game", "game_in", "game" }, h.DirectorStates);
+    }
+
+    [Fact]
+    public void DefaultRamp_FollowsTheCurveByGameSteps_ResetsAtGameEnd_AndStaysAtTheStartThroughTheNextIntro()
+    {
+        var tuning = Tuning.Default;
+        var ramp = new DifficultyRamp(tuning);
+        var board = new FakeScoreBoard(FakeBoardMode.Completed);
+        var h = new Harness(board, tuning);
+        h.PlayFromMenu();
+
+        // Through game_init and the intro: the start values (ramp time 0), the planner installed from game_init.
+        var introSteps = 0;
+        while (h.Logic.State != "game")
+        {
+            h.Step();
+            introSteps++;
+            Assert.True(introSteps <= 2000, $"not in game after 2000 steps; logic {h.Logic.State}");
+            if (h.Logic.State == "game_intro")
+            {
+                Assert.Equal((475.0, 0.3), (h.World.CharacterSpeedTarget, h.World.DifficultyCurrentScalar));
+                Assert.NotNull(h.Platforms.Planner);
+            }
+        }
+
+        // The hand-off step is game step 1: the curve at 1 step already.
+        AssertOnCurve(h, ramp, 1);
+        Assert.IsType<RampPlanner>(h.Platforms.Planner);
+
+        // GameSteps 60·30, 60·240, 60·480 (the harness does not step the runner, so it never dies on its own).
+        foreach (var target in new[] { 60 * 30, 60 * 240, 60 * 480 })
+        {
+            for (var i = 0; i < 30_000 && h.Logic.GameSteps < target; i++)
+            {
+                h.Step();
+            }
+
+            Assert.Equal("game", h.Logic.State);
+            AssertOnCurve(h, ramp, target);
+        }
+
+        Assert.Equal(600.0, h.World.CharacterSpeedTarget, 1e-9);
+        Assert.Equal(0.8, h.World.DifficultyCurrentScalar, 1e-9);
+
+        // The death: the game step that sees it moves to game_end; the game_end update resets the ramp and the planner.
+        h.Character.IsDead = true;
+        h.Step();
+        Assert.Equal("game_end", h.Logic.State);
+        h.Step();
+        Assert.Equal("game_end_submitting_score", h.Logic.State);
+        Assert.Equal((475.0, 0.3), (h.World.CharacterSpeedTarget, h.World.DifficultyCurrentScalar));
+        Assert.Null(h.Platforms.Planner);
+        // A Default run carries its gameplay tuning (all eight knobs).
+        var submitted = Assert.Single(board.Submissions);
+        Assert.NotNull(submitted.GameplayTuning);
+        Assert.Equal(tuning with { GrayscaleAmount = 1.0, LightningMeanSeconds = null }, submitted.GameplayTuning!.ToTuning());
+
+        // The end screens, Re-Try and the next game_init and intro: the start values throughout.
+        h.StepUntil(() => h.Logic.State == "game_end_stats_update", 1000);
+        Assert.Equal((475.0, 0.3), (h.World.CharacterSpeedTarget, h.World.DifficultyCurrentScalar));
+        h.Step(NoInput with { LeftReleased = true, MouseOverWindow = true, MousePosition = new Vector2(197f, 458f) });
+        Assert.Equal("game_end_move_to_retry", h.Logic.State);
+        var initsBefore = h.LogicStates.Count(s => s == "game_init");
+        var seenIntro = false;
+        for (var i = 0; i < 3000 && h.Logic.State != "game"; i++)
+        {
+            h.Step();
+            seenIntro |= h.Logic.State == "game_intro";
+            if (h.Logic.State != "game")
+            {
+                Assert.Equal((475.0, 0.3), (h.World.CharacterSpeedTarget, h.World.DifficultyCurrentScalar));
+            }
+        }
+
+        Assert.True(h.LogicStates.Count(s => s == "game_init") > initsBefore, "the Re-Try did not go through game_init");
+        Assert.True(seenIntro, "the Re-Try did not go through game_intro");
+        Assert.Equal("game", h.Logic.State);
+        Assert.NotNull(h.Platforms.Planner);
+        AssertOnCurve(h, ramp, 1);
+    }
+
+    [Fact]
+    public void OriginalTuning_WritesNoRamp_AndInstallsNoPlanner()
+    {
+        var h = new Harness(new FakeScoreBoard(FakeBoardMode.Completed));
+        h.PlayFromMenu();
+        RunToGame(h);
+        // A value the ramp would overwrite if it wrote anything.
+        h.World.CharacterSpeedTarget = 123.0;
+        h.World.DifficultyCurrentScalar = 0.123;
+        for (var i = 0; i < 120; i++)
+        {
+            h.Step();
+        }
+
+        Assert.Null(h.Platforms.Planner);
+        Assert.Equal((123.0, 0.123), (h.World.CharacterSpeedTarget, h.World.DifficultyCurrentScalar));
+        h.Character.IsDead = true;
+        h.Step();
+        h.Step();
+        Assert.Equal("game_end_submitting_score", h.Logic.State);
+        Assert.Equal((123.0, 0.123), (h.World.CharacterSpeedTarget, h.World.DifficultyCurrentScalar));
+        Assert.Null(h.Logic.LastSubmission!.GameplayTuning);
+    }
+
+    private static void AssertOnCurve(Harness h, DifficultyRamp ramp, int gameSteps)
+    {
+        Assert.Equal(gameSteps, h.Logic.GameSteps);
+        var t = gameSteps * (double)FixedStepClock.StepSeconds;
+        Assert.Equal(ramp.Speed(t), h.World.CharacterSpeedTarget);
+        Assert.Equal(ramp.Difficulty(t), h.World.DifficultyCurrentScalar);
     }
 
     [Fact]

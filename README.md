@@ -57,9 +57,12 @@ size. Check runs always use the Original tuning and never read `runny-tuning.jso
 
 ## Tuning
 
-A normal run plays the Default tuning: in colour, with lightning about every 7 seconds. Three values (grayscale
-amount, mean lightning gap, long-jump gravity) can be changed without a rebuild in `runny-tuning.json` next to the
-executable; the game only reads it. Check runs, tests, captures and replays use the Original tuning, which is the
+A normal run plays the Default tuning: in colour, with lightning about every 7 seconds, and a difficulty and speed
+ramp that rises fast early and reaches its max (difficulty 0.8, 600 px/s) after 8 minutes of running; the level is
+built for the speed the runner will have at each jump. The look knobs (grayscale amount, mean lightning gap), the
+long-jump gravity and the ramp knobs (ramp time, start and max difficulty, start and max speed, the up-jump cap and the
+curve's exponent) can be changed without a rebuild in `runny-tuning.json` next to the executable; the game only reads
+it. Check runs, tests, captures and replays use the Original tuning, which is the
 original game exactly. The knobs, ranges and the determinism rules are in [docs/tuning.md](docs/tuning.md).
 
 ## Controls

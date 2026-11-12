@@ -36,6 +36,11 @@ namespace RunnyScrub.Scenes;
 /// reference's XHR replied 6 frames after the send). A faulted submit is observed and the sequence goes on (the JS
 /// only logs the reply either way, <c>:377-387</c>). After the submit the board is asked for its top 5 and the personal
 /// best again, so the end table (A9, <see cref="EndGameTable"/>) includes this run.
+/// Ramp (<see cref="DifficultyRamp"/>, only when <see cref="Tuning.RampSeconds"/> &gt; 0; Original writes nothing and
+/// keeps the fixed difficulty above): the world's difficulty and speed target are set from the ramp at
+/// t = <see cref="GameSteps"/> × <see cref="FixedStepClock.StepSeconds"/> on every game step (the hand-off step is
+/// step 1), before the runner and the builder update; they go back to the start values at game_init and on the
+/// game_end update. The builder's <see cref="PlatformBuilder.Planner"/> is set at game_init and cleared at game_end.
 /// </remarks>
 public sealed class GameLogic
 {
@@ -66,6 +71,9 @@ public sealed class GameLogic
     private readonly IScoreBoard? _scoreBoard;
     private readonly string _installToken;
     private readonly InputRecorder _recorder;
+
+    // The difficulty and speed ramp of the world's tuning (no ramp, and nothing written, when RampSeconds is 0).
+    private readonly DifficultyRamp _ramp;
 
     // Control for the web services pause (gamelogic.js:7-9) and the working values (:11-13).
     private bool _wbtoggle;
@@ -133,6 +141,7 @@ public sealed class GameLogic
         _scoreBoard = scoreBoard;
         _installToken = installToken;
         _recorder = recorder;
+        _ramp = new DifficultyRamp(main.Tuning);
     }
 
     /// <summary><c>state</c> (<c>gamelogic.js:4</c>); null (undefined) until <see cref="Initialise"/>.</summary>
@@ -399,6 +408,8 @@ public sealed class GameLogic
             case "game":
                 // :295-300 (ticksession, :302-324, is not ported: there is no server)
                 GameSteps++;
+                // The ramp at this step's time, before the runner and the builder update in this step.
+                ApplyRamp();
                 _director.CameraFocusX = Math.Floor(_character.PositionX) + CoordinateHelper.HalfWidth;
                 _director.CameraFocusY = Math.Floor(_character.PositionY);
                 if (_character.IsDead)
@@ -409,6 +420,9 @@ public sealed class GameLogic
 
                 break;
             case "game_end":
+                // The ramp's start values and no planner for the end screens, the menus and a Re-Try.
+                ResetRamp();
+                _platforms.Planner = null;
                 // :326-330
                 _director.ApplyStandardMenuBackgroundScroll(_platforms);
                 _character.IsDead = false;
@@ -764,11 +778,39 @@ public sealed class GameLogic
             Steps = GameSteps,
             PlatformSnapshot = Snapshot?.ToJson(),
             InputLog = new InputLog { Data = _recorder.Encode() },
-            // Only when the gameplay differs from Original, so an Original run's submission is byte-identical.
-            GameplayTuning = _main.Tuning.IsGameplayOriginal
-                ? null
-                : new GameplayTuning { LongJumpGravFactor = _main.Tuning.LongJumpGravFactor },
+            // Only when the gameplay differs from Original (then all eight gameplay knobs), so an Original run's
+            // submission is byte-identical.
+            GameplayTuning = _main.Tuning.IsGameplayOriginal ? null : GameplayTuning.From(_main.Tuning),
         };
+    }
+
+    // The ramp time of the current game step: t = GameSteps × the fixed step (the score's clock), 0 before the hand-off.
+    private double RampTime => GameSteps * (double)FixedStepClock.StepSeconds;
+
+    // Writes the ramp's difficulty and speed at the current game step's time. Nothing at all without a ramp, so an
+    // Original run never sees a write.
+    private void ApplyRamp()
+    {
+        if (!(_main.Tuning.RampSeconds > 0.0))
+        {
+            return;
+        }
+
+        var t = RampTime;
+        _main.DifficultyCurrentScalar = _ramp.Difficulty(t);
+        _main.CharacterSpeedTarget = _ramp.Speed(t);
+    }
+
+    // Puts the ramp's start values back (game_init, game_end). Nothing at all without a ramp.
+    private void ResetRamp()
+    {
+        if (!(_main.Tuning.RampSeconds > 0.0))
+        {
+            return;
+        }
+
+        _main.DifficultyCurrentScalar = _main.Tuning.DifficultyStart;
+        _main.CharacterSpeedTarget = _main.Tuning.SpeedStart;
     }
 
     // Starts the submit (in place of endsession.php, :333-350). No board: an already-completed submit; a board that
@@ -930,6 +972,9 @@ public sealed class GameLogic
         // The snapshot, before the scroll below and setUpForIntro: nothing has been drawn from the run stream yet.
         Snapshot = PlatformSnapshot.Capture(_platforms, _director);
 
+        // Ramp time 0 through game_init and the intro: the start values (nothing is written without a ramp).
+        ResetRamp();
+
         // :203
         _director.ApplyStandardMenuBackgroundScroll(_platforms);
 
@@ -964,6 +1009,13 @@ public sealed class GameLogic
         _character.Initialise(GTargetX, GTargetY, _platforms.NumActivePlatforms - 1);
         _character.Active = true;
         State = "game_intro";
+
+        // With a ramp, the builder plans each platform for the runner's arrival: from the ramp time (0 through the
+        // intro, where GameSteps still holds the last run's count and the runner stands at its start) and the
+        // runner's x. No ramp: no planner, the builder reads the world as the JS does.
+        _platforms.Planner = _main.Tuning.RampSeconds > 0.0
+            ? new RampPlanner(_ramp, () => State == "game_intro" ? 0.0 : RampTime, () => _character.PositionX)
+            : null;
     }
 
     /// <summary>The <c>game_intro</c> case (<c>gamelogic.js:251-294</c>).</summary>
@@ -980,6 +1032,8 @@ public sealed class GameLogic
             // The input log runs from this step: its input already moves the runner (InputRecorder remarks).
             _recorder.Start();
             GameSteps = 1;
+            // The hand-off step is game step 1: the ramp at its time, as the "game" case does from step 2 on.
+            ApplyRamp();
         }
 
         if (_fraction <= MainWorld.GIntrofracStage1)
