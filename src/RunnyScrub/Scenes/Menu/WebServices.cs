@@ -60,6 +60,9 @@ public sealed class WebServices
         _textCol = colTxt;
     }
 
+    /// <summary>The step's time the waiting square spins by (<see cref="StepTime.Fixed"/> unless set).</summary>
+    public StepTime Time { get; init; } = StepTime.Fixed;
+
     /// <summary><c>x</c> (<c>:9</c>).</summary>
     public double X { get; } = 400;
 
@@ -112,7 +115,7 @@ public sealed class WebServices
     /// <summary><c>drawMsgWait</c> (<c>webservices.js:66-72</c>): the 50 px square keeps spinning.</summary>
     public void DrawMsgWait(StepDrawList draw)
     {
-        IntroAngle += FixedStepClock.StepSeconds * IntroAngularv;
+        IntroAngle += Time.Seconds * IntroAngularv;
         Quad(draw, IntroMaxDimension, IntroMaxDimension, IntroAngle, BaseCol.R, BaseCol.G, BaseCol.B, BaseCol.A);
     }
 
@@ -135,7 +138,7 @@ public sealed class WebServices
     /// </summary>
     public bool DrawSpinToAxisAllign(StepDrawList draw)
     {
-        IntroAngle += FixedStepClock.StepSeconds * IntroAngularv;
+        IntroAngle += Time.Seconds * IntroAngularv;
         var pass = false;
         if (IntroAngle >= StartAngle + _angledelta)
         {

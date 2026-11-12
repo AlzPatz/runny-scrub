@@ -38,7 +38,8 @@ namespace RunnyScrub.Scenes;
 /// best again, so the end table (A9, <see cref="EndGameTable"/>) includes this run.
 /// Ramp (<see cref="DifficultyRamp"/>, only when <see cref="Tuning.RampSeconds"/> &gt; 0; Original writes nothing and
 /// keeps the fixed difficulty above): the world's difficulty and speed target are set from the ramp at
-/// t = <see cref="GameSteps"/> × <see cref="FixedStepClock.StepSeconds"/> on every game step (the hand-off step is
+/// t = <see cref="GameSteps"/> × <see cref="FixedStepClock.StepSeconds"/> (variable step: <see cref="GameSeconds"/>)
+/// on every game step (the hand-off step is
 /// step 1), before the runner and the builder update; they go back to the start values at game_init and on the
 /// game_end update. The builder's <see cref="PlatformBuilder.Planner"/> is set at game_init and cleared at game_end.
 /// </remarks>
@@ -167,6 +168,15 @@ public sealed class GameLogic
 
     /// <summary>Steps in the <c>game</c> state, counting the game_intro → game step (S1's steps).</summary>
     public int GameSteps { get; private set; }
+
+    /// <summary>
+    /// The summed step time over the same steps as <see cref="GameSteps"/> (the hand-off step's time, then each game
+    /// step's). The variable-step run's ramp clock and submitted seconds; kept but not read under the fixed step.
+    /// </summary>
+    public double GameSeconds { get; private set; }
+
+    /// <summary>The step's time the timers advance by (<see cref="StepTime.Fixed"/> unless set).</summary>
+    public StepTime Time { get; init; } = StepTime.Fixed;
 
     /// <summary><c>timer</c> (<c>:11</c>), the intro's clock.</summary>
     public double Timer { get; private set; }
@@ -305,7 +315,7 @@ public sealed class GameLogic
                     }
                 }
 
-                _wbtimer += FixedStepClock.StepSeconds;
+                _wbtimer += Time.Seconds;
                 _director.ApplyStandardMenuBackgroundScroll(_platforms);
                 break;
             case "server_displaystartmsg_intro":
@@ -323,7 +333,7 @@ public sealed class GameLogic
                 }
 
                 _server.DrawMsgResultIntro(draw, _fraction);
-                _wbtimer += FixedStepClock.StepSeconds;
+                _wbtimer += Time.Seconds;
                 _director.ApplyStandardMenuBackgroundScroll(_platforms);
                 break;
             case "server_displaymsg":
@@ -353,7 +363,7 @@ public sealed class GameLogic
                     }
                 }
 
-                _wbtimer += FixedStepClock.StepSeconds;
+                _wbtimer += Time.Seconds;
                 _director.ApplyStandardMenuBackgroundScroll(_platforms);
                 break;
             case "server_transtogame":
@@ -363,7 +373,7 @@ public sealed class GameLogic
                     State = "bg_borderout";
                 }
 
-                _wbtimer += FixedStepClock.StepSeconds;
+                _wbtimer += Time.Seconds;
                 _director.ApplyStandardMenuBackgroundScroll(_platforms);
                 break;
             case "server_transtomenu":
@@ -371,7 +381,7 @@ public sealed class GameLogic
                 // Q11: the box goes out as in server_transtogame (:142-167), then the menu frame animates back in
                 // (bg_frame_in → main_in → main) instead of the border going out.
                 var done = DrawBoxOut(draw);
-                _wbtimer += FixedStepClock.StepSeconds;
+                _wbtimer += Time.Seconds;
                 if (done)
                 {
                     // The director scrolls for its new (non-game) state after this update (director.js:1338-1340), so
@@ -397,7 +407,7 @@ public sealed class GameLogic
                 _fraction = 1.0 - _fraction;
                 _director.Frame.DrawBgGrayBordersFrac(draw, _fraction);
                 _director.ApplyStandardMenuBackgroundScroll(_platforms);
-                _wbtimer += FixedStepClock.StepSeconds;
+                _wbtimer += Time.Seconds;
                 break;
             case "game_init":
                 GameInit();
@@ -408,6 +418,7 @@ public sealed class GameLogic
             case "game":
                 // :295-300 (ticksession, :302-324, is not ported: there is no server)
                 GameSteps++;
+                GameSeconds += Time.Seconds;
                 // The ramp at this step's time, before the runner and the builder update in this step.
                 ApplyRamp();
                 _director.CameraFocusX = Math.Floor(_character.PositionX) + CoordinateHelper.HalfWidth;
@@ -437,7 +448,7 @@ public sealed class GameLogic
                 // :356-395
                 _updatesSinceSubmit++;
                 _director.ApplyStandardMenuBackgroundScroll(_platforms);
-                _deadWait += FixedStepClock.StepSeconds;
+                _deadWait += Time.Seconds;
                 if (_deadWait >= MainWorld.EndGameMinWaitScoreSubmit)
                 {
                     _deadWait = MainWorld.EndGameMinWaitScoreSubmit;
@@ -511,7 +522,7 @@ public sealed class GameLogic
                         _server.DrawMsgResult(draw, 2.0 * (_fraction - 0.5));
                     }
 
-                    Timer += FixedStepClock.StepSeconds;
+                    Timer += Time.Seconds;
                 }
 
                 break;
@@ -554,7 +565,7 @@ public sealed class GameLogic
                     _director.Frame.DrawBgFrameBorder(draw, _fraction);
                 }
 
-                Timer += FixedStepClock.StepSeconds;
+                Timer += Time.Seconds;
                 if (_bend)
                 {
                     State = "game_end_stats_enter";
@@ -591,7 +602,7 @@ public sealed class GameLogic
                     _director.DrawEndGameHighScoreContentIntro(draw, _fraction);
                 }
 
-                Timer += FixedStepClock.StepSeconds;
+                Timer += Time.Seconds;
                 break;
             case "game_end_stats_update":
                 // :491-525
@@ -604,7 +615,7 @@ public sealed class GameLogic
                     _fraction = 1.0;
                 }
 
-                Timer += FixedStepClock.StepSeconds;
+                Timer += Time.Seconds;
                 _director.DrawEndGameHighScoreTableAndButtonIntro(draw, 1.0);
                 // A9: the JS's content draw was empty (director.js:1415-1417).
                 _director.DrawEndGameHighScoreTableContent(draw, _fraction, EndTable);
@@ -638,7 +649,7 @@ public sealed class GameLogic
                     _director.ChangeStateMenu("game_in");
                 }
 
-                Timer += FixedStepClock.StepSeconds;
+                Timer += Time.Seconds;
                 _director.Frame.DrawBgGrayBorders(draw);
                 if (_fraction <= 0.5)
                 {
@@ -684,7 +695,7 @@ public sealed class GameLogic
                     _director.ChangeStateMenu("main_in");
                 }
 
-                Timer += FixedStepClock.StepSeconds;
+                Timer += Time.Seconds;
                 _director.Frame.DrawBgFrameBackground(draw);
                 _director.Frame.DrawBgFrameBorder(draw, 1.0);
                 if (_fraction <= 0.5)
@@ -756,13 +767,15 @@ public sealed class GameLogic
 
     /// <summary>
     /// The run's submission (S1, built on the game_end update). A4: d = the runner's x − its start x (the dead
-    /// runner's x no longer moves), t = <see cref="ScoreFormula.SecondsFromSteps"/> of the game steps, p = the
-    /// platforms landed on. Name per A6: the director's player name, or <see cref="PlayerNameFile.DefaultName"/> (RUNNER).
+    /// runner's x no longer moves), t = <see cref="ScoreFormula.SecondsFromSteps"/> of the game steps (variable step:
+    /// <see cref="GameSeconds"/>, and <see cref="ScoreSubmission.TimeStep"/> is "variable"), p = the platforms landed
+    /// on. Steps is <see cref="GameSteps"/> either way (frames from the hand-off to the death). Name per A6: the
+    /// director's player name, or <see cref="PlayerNameFile.DefaultName"/> (RUNNER).
     /// </summary>
     private ScoreSubmission BuildSubmission()
     {
         var d = _character.PositionX - _character.StartX;
-        var t = ScoreFormula.SecondsFromSteps(GameSteps);
+        var t = Time.IsFixed ? ScoreFormula.SecondsFromSteps(GameSteps) : GameSeconds;
         var p = _character.PlatformsLanded;
         return new ScoreSubmission
         {
@@ -781,11 +794,14 @@ public sealed class GameLogic
             // Only when the gameplay differs from Original (then all eight gameplay knobs), so an Original run's
             // submission is byte-identical.
             GameplayTuning = _main.Tuning.IsGameplayOriginal ? null : GameplayTuning.From(_main.Tuning),
+            // Null (omitted) under the fixed step, so a fixed-step submission is byte-identical.
+            TimeStep = Time.IsFixed ? null : "variable",
         };
     }
 
-    // The ramp time of the current game step: t = GameSteps × the fixed step (the score's clock), 0 before the hand-off.
-    private double RampTime => GameSteps * (double)FixedStepClock.StepSeconds;
+    // The ramp time of the current game step (the score's clock), 0 before the hand-off: t = GameSteps × the fixed
+    // step, or the summed step times (GameSeconds) under a variable step.
+    private double RampTime => Time.IsFixed ? GameSteps * (double)FixedStepClock.StepSeconds : GameSeconds;
 
     // Writes the ramp's difficulty and speed at the current game step's time. Nothing at all without a ramp, so an
     // Original run never sees a write.
@@ -1021,8 +1037,9 @@ public sealed class GameLogic
     /// <summary>The <c>game_intro</c> case (<c>gamelogic.js:251-294</c>).</summary>
     private void GameIntro()
     {
-        // :252 Q18: a fixed amount per step (exact under the fixed step)
-        Timer += 0.016666667;
+        // :252 Q18: a fixed amount per step (exact under the fixed step); the step's time under a variable step, so the
+        // intro lasts GIntroTime of real time at any rate.
+        Timer += Time.IsFixed ? 0.016666667 : Time.Seconds;
         _fraction = Timer / MainWorld.GIntroTime;
         if (_fraction >= 1.0)
         {
@@ -1032,6 +1049,7 @@ public sealed class GameLogic
             // The input log runs from this step: its input already moves the runner (InputRecorder remarks).
             _recorder.Start();
             GameSteps = 1;
+            GameSeconds = Time.Seconds;
             // The hand-off step is game step 1: the ramp at its time, as the "game" case does from step 2 on.
             ApplyRamp();
         }

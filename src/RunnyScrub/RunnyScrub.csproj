@@ -18,6 +18,11 @@
     <PackageReference Include="Silk.NET.SDL" Version="2.23.0" />
   </ItemGroup>
 
+  <!-- The tests call StepTime.Set (internal). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RunnyScrub.Tests" />
+  </ItemGroup>
+
   <!--
     Assets are linked from the legacy site folder into the build output (not duplicated in the repo).
     Output layout: assets/textures/..., assets/textures/system/..., assets/fonts/<name>.fnt and <name>_N.png,

@@ -53,16 +53,24 @@ public sealed class Director
     /// </param>
     /// <param name="random">The global stream (<c>Math.random</c>) the title text draws from (<c>menu_titletext.js:30, 46</c>).</param>
     /// <param name="measure">Measures text for the text box (<c>menu_textbox.js</c>).</param>
-    public Director(Effects fx, IRandomSource random, SpriteBatch measure)
+    /// <param name="time">
+    /// The step's time, also handed to the text box, keyboard, message box and buttons; null is
+    /// <see cref="StepTime.Fixed"/>.
+    /// </param>
+    public Director(Effects fx, IRandomSource random, SpriteBatch measure, StepTime? time = null)
     {
         _fx = fx;
         _random = random;
+        Time = time ?? StepTime.Fixed;
         // director.js:86 (the frame chrome of :1444-1494 is computed once in MenuFrame)
         Frame = new MenuFrame();
         Logo = new MenuLogo();
         // director.js:97 (the "HAPPY" argument is never stored by menu_textbox.js; dropped)
         Textbox = new MenuTextbox(measure, "minstrel_36", 52, CoordinateHelper.HalfWidth, 285.0, 662.0, 36.0,
-            new Col4(0.7, 0.7, 0.7, 0.7), new Col4(0.0, 0.8, 0.8, 0.8));
+            new Col4(0.7, 0.7, 0.7, 0.7), new Col4(0.0, 0.8, 0.8, 0.8))
+        {
+            Time = Time,
+        };
         // director.js:99-101: display only (the JS never reads the speaker; there are no sounds)
         ToggleSpeaker = new MenuToggle(true, 650.0, 152.0, 64.0, 64.0, "toggle",
             0.0, 0.125, 0.0, 0.125,
@@ -73,10 +81,22 @@ public sealed class Director
         ToggleBellsNWhistles = MenuToggle.BellsNWhistles();
         // director.js:112: the on-screen keyboard of the name entry (A6).
         Keyboard = new MenuKeyboard(new FxShockwaves(fx), 70, 219, 730, 482, "snappy_38", 38,
-            new Col4(0.8, 0.8, 0.8, 0.8), 2.0);
+            new Col4(0.8, 0.8, 0.8, 0.8), 2.0)
+        {
+            Time = Time,
+        };
         // director.js:6: the server message box (minstrel_36 at size 32, as written).
-        Server = new WebServices(measure, random, "minstrel_36", 32, new Col4(0.7, 0.6, 0.1, 0.8));
+        Server = new WebServices(measure, random, "minstrel_36", 32, new Col4(0.7, 0.6, 0.1, 0.8))
+        {
+            Time = Time,
+        };
     }
+
+    /// <summary>The step's time (<see cref="StepTime.Fixed"/> unless the app passed a variable one).</summary>
+    public StepTime Time { get; }
+
+    // The variable-step menu scroll's carried fraction of a pixel (the fixed scroll floors each step instead).
+    private double _scrollRemainder;
 
     /// <summary>
     /// The name-entry screen's title (<c>director.js:1512</c>, the <c>login_in</c> entry that <c>buttons_login</c>
@@ -723,24 +743,40 @@ public sealed class Director
             ApplyStandardMenuBackgroundScroll(platforms);
         }
 
-        // :1342, frameTimer.seconds = the float step widened to double.
-        StageTimer += FixedStepClock.StepSeconds;
+        // :1342, frameTimer.seconds: the step's time (fixed: the float step widened to double).
+        StageTimer += Time.Seconds;
     }
 
     /// <summary>
     /// <c>applyStandardMenuBackgroundScroll</c> (<c>director.js:1345-1357</c>): x moves a fixed
     /// floor(0.016666667 · 2000) = 33 px per step (Q18: a per-frame amount, exact under the fixed 1/60 step), and y
-    /// eases 10 % of the way toward the nearest platform's top, then is floored.
+    /// eases 10 % of the way toward the nearest platform's top, then is floored. Under a variable step x moves
+    /// <c>Time.Seconds · 2000</c> px with the fraction carried to the next step (2000 px/s at any rate), and the ease
+    /// factor is <c>1 − (1 − 0.1)^(Time.Seconds · 60)</c>.
     /// </summary>
     public void ApplyStandardMenuBackgroundScroll(PlatformBuilder platforms)
     {
         // :1350
-        CameraFocusX += Math.Floor(0.016666667 * MainWorld.WorldMenuScrollSpeed);
+        CameraFocusX += Time.IsFixed ? Math.Floor(0.016666667 * MainWorld.WorldMenuScrollSpeed) : VariableScrollStep();
+
         // :1353-1356
         ManuTargetY = platforms.FindNearestPlatformHeight(CameraFocusX);
-        DeltaY = MainWorld.WorldMenuTargetYAttractionScalar * (ManuTargetY - CameraFocusY);
+        var k = Time.IsFixed
+            ? MainWorld.WorldMenuTargetYAttractionScalar
+            : 1.0 - Math.Pow(1.0 - MainWorld.WorldMenuTargetYAttractionScalar, Time.Seconds * 60.0);
+        DeltaY = k * (ManuTargetY - CameraFocusY);
         CameraFocusY += DeltaY;
         CameraFocusY = Math.Floor(CameraFocusY);
+    }
+
+    // The variable step's menu scroll: this step's Time.Seconds × WorldMenuScrollSpeed added to the carried fraction,
+    // its whole pixels returned and the fraction kept, so the scroll is 2000 px/s at any rate.
+    private double VariableScrollStep()
+    {
+        _scrollRemainder += Time.Seconds * MainWorld.WorldMenuScrollSpeed;
+        var move = Math.Floor(_scrollRemainder);
+        _scrollRemainder -= move;
+        return move;
     }
 
     /// <summary>
@@ -968,18 +1004,27 @@ public sealed class Director
         var edge = new Col4(0.7, 0.7, 0.7, 0.7);
         var txt = new Col4(0.8, 0.8, 0.8, 0.8);
         // :2066-2073
-        ButtonsPlay = new MenuButton("snappy_38", 38, "Play", 401, 373, 92, 56, 5, edge, txt, false);
-        ButtonsLogin = new MenuButton("snappy_38", 38, "Punch In", 197, 340, 256, 56, 5, edge, txt, true);
-        ButtonsHighscore = new MenuButton("snappy_38", 38, "View Champions", 197, 412, 256, 56, 5, edge, txt, true);
+        ButtonsPlay = new MenuButton("snappy_38", 38, "Play", 401, 373, 92, 56, 5, edge, txt, false) { Time = Time };
+        ButtonsLogin = new MenuButton("snappy_38", 38, "Punch In", 197, 340, 256, 56, 5, edge, txt, true) { Time = Time };
+        ButtonsHighscore = new MenuButton("snappy_38", 38, "View Champions", 197, 412, 256, 56, 5, edge, txt, true)
+        {
+            Time = Time,
+        };
         // Q14: kept inactive.
-        ButtonsInfo = new MenuButton("snappy_38", 38, "What is this?", 603, 412, 256, 56, 5, edge, txt, false);
+        ButtonsInfo = new MenuButton("snappy_38", 38, "What is this?", 603, 412, 256, 56, 5, edge, txt, false)
+        {
+            Time = Time,
+        };
         // :2071-2072
-        ButtonsOk = new MenuButton("snappy_38", 38, "O.K.", 603, 530, 256, 56, 5, edge, txt, true);
-        ButtonsCancel = new MenuButton("snappy_38", 38, "Cancel", 197, 530, 256, 56, 5, edge, txt, true);
-        ButtonsBack = new MenuButton("snappy_38", 38, "Back", 197, 530, 256, 56, 5, edge, txt, true);
+        ButtonsOk = new MenuButton("snappy_38", 38, "O.K.", 603, 530, 256, 56, 5, edge, txt, true) { Time = Time };
+        ButtonsCancel = new MenuButton("snappy_38", 38, "Cancel", 197, 530, 256, 56, 5, edge, txt, true) { Time = Time };
+        ButtonsBack = new MenuButton("snappy_38", 38, "Back", 197, 530, 256, 56, 5, edge, txt, true) { Time = Time };
         // :2075-2076
-        ButtonsRetry = new MenuButton("snappy_38", 38, "Re-Try", 197, 458, 256, 56, 5, edge, txt, true);
-        ButtonsQuittomain = new MenuButton("snappy_38", 38, "Quit", 197, 530, 256, 56, 5, edge, txt, true);
+        ButtonsRetry = new MenuButton("snappy_38", 38, "Re-Try", 197, 458, 256, 56, 5, edge, txt, true) { Time = Time };
+        ButtonsQuittomain = new MenuButton("snappy_38", 38, "Quit", 197, 530, 256, 56, 5, edge, txt, true)
+        {
+            Time = Time,
+        };
         // :2079-2080
         TitleText = new MenuTitleText(_random, "snappy_64", 64.0, "TITLE", 250, 60, new Col4(0.9, 0.9, 0.9, 0.9));
     }

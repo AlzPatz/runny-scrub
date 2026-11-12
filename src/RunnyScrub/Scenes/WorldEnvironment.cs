@@ -179,10 +179,42 @@ public sealed class WorldEnvironment
         {
             _tuning = value;
             _lightningChance = value.LightningMeanSeconds is { } mean
-                ? 1.0 - Math.Exp(-(double)FixedStepClock.StepSeconds / mean)
+                ? 1.0 - Math.Exp(-StepTime.Fixed.Seconds / mean)
                 : double.NaN;
         }
     }
+
+    /// <summary>
+    /// The step's time: the rain, the bolt and the per-step chances advance by it (<see cref="StepTime.Fixed"/> unless
+    /// set).
+    /// </summary>
+    public StepTime Time { get; init; } = StepTime.Fixed;
+
+    /// <summary>
+    /// This step's chance that an idle storm starts a bolt. Fixed: exactly the original <c>StormIntensity ·
+    /// LightningProb</c>, or the precomputed <see cref="Tuning"/> chance. Variable: <see cref="ChancePerSeconds"/> of
+    /// the original per-1/60 chance, or <see cref="ExpChance"/> of the tuning's mean, for <see cref="Time"/>.
+    /// </summary>
+    public double LightningChance => _tuning.LightningMeanSeconds is { } mean
+        ? (Time.IsFixed ? _lightningChance : ExpChance(Time.Seconds, mean))
+        : (Time.IsFixed ? StormIntensity * LightningProb : ChancePerSeconds(StormIntensity * LightningProb, Time.Seconds));
+
+    /// <summary>
+    /// This step's chance of adding a splash: fixed exactly <see cref="SplashProbability"/>, variable
+    /// <see cref="ChancePerSeconds"/> of it for <see cref="Time"/>.
+    /// </summary>
+    public double SplashChance =>
+        Time.IsFixed ? SplashProbability : ChancePerSeconds(SplashProbability, Time.Seconds);
+
+    /// <summary>
+    /// A per-1/60-step chance <paramref name="perStep"/> scaled to a step of <paramref name="seconds"/>:
+    /// 1 − (1 − p)^(seconds · 60), so the expected rate per second is the same at any frame rate.
+    /// </summary>
+    public static double ChancePerSeconds(double perStep, double seconds) =>
+        1.0 - Math.Pow(1.0 - perStep, seconds * 60.0);
+
+    /// <summary>The chance of a memoryless event with mean gap <paramref name="mean"/> in <paramref name="seconds"/>: 1 − exp(−seconds/mean).</summary>
+    public static double ExpChance(double seconds, double mean) => 1.0 - Math.Exp(-seconds / mean);
 
     /// <summary><c>lightningActive</c> (<c>:13</c>).</summary>
     public bool LightningActive { get; private set; }
@@ -252,9 +284,8 @@ public sealed class WorldEnvironment
         {
             // :158
             RndLightning = Rng.NextDouble();
-            var triggered = _tuning.LightningMeanSeconds is null
-                ? RndLightning < StormIntensity * LightningProb
-                : RndLightning < _lightningChance;
+            // The original or the tuning's chance, scaled to the step's time when it is variable (LightningChance).
+            var triggered = RndLightning < LightningChance;
             if (triggered)
             {
                 // :160-165 trigger the lightning effect
@@ -289,8 +320,8 @@ public sealed class WorldEnvironment
                 BoltOpacity = 0.7 * (1.0 - _boltRealFrac);
             }
 
-            // :183 frameTimer.seconds = the float step widened to double
-            BoltCount += FixedStepClock.StepSeconds;
+            // :183 frameTimer.seconds: the step's time (fixed: the float step widened to double)
+            BoltCount += Time.Seconds;
         }
     }
 
@@ -658,7 +689,7 @@ public sealed class WorldEnvironment
     /// <summary><c>update_rain</c> (<c>environment.js:528-630</c>).</summary>
     private void UpdateRain()
     {
-        double step = FixedStepClock.StepSeconds;
+        double step = Time.Seconds;
 
         // :530-544 update the current splashes, remove the finished ones
         if (NumActiveSplashes > 0)
@@ -687,7 +718,7 @@ public sealed class WorldEnvironment
         {
             // :548
             var rnd = Rng.NextDouble();
-            if (rnd <= SplashProbability)
+            if (rnd <= SplashChance)
             {
                 // :551-559 find a spare slot
                 var slot = 0;

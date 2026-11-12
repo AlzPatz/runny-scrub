@@ -130,6 +130,9 @@ public sealed class Effects
     /// </summary>
     public double GrayscaleAmount { get; set; } = 1.0;
 
+    /// <summary>The step's time <see cref="Update"/> advances by (<see cref="StepTime.Fixed"/> unless set).</summary>
+    public StepTime Time { get; init; } = StepTime.Fixed;
+
     /// <summary>
     /// <c>setBlur</c> (<c>effects.js:187-201</c>): clamps to [0, 1] and sets the current state with that blur, which
     /// also ends any transition. Q4 fixed: the JS passed <c>effectState_Init.movie</c> (undefined, <c>:196</c>); the
@@ -315,12 +318,12 @@ public sealed class Effects
         TriggerShockWave(false, x, y, min, max, duration, 1.0);
 
     /// <summary>
-    /// <c>effects.update</c> (<c>effects.js:469-533</c>) for one fixed step of <see cref="FixedStepClock.StepSeconds"/>
-    /// (the float widened to double, as <c>frameTimer.seconds</c>), then the <see cref="State"/> snapshot.
+    /// <c>effects.update</c> (<c>effects.js:469-533</c>) for one step of <see cref="Time"/> (<c>frameTimer.seconds</c>;
+    /// fixed: <see cref="FixedStepClock.StepSeconds"/> widened to double), then the <see cref="State"/> snapshot.
     /// </summary>
     public void Update()
     {
-        double step = FixedStepClock.StepSeconds;
+        double step = Time.Seconds;
 
         // effects.js:470-472
         if (SwavActive)

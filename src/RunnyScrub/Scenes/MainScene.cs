@@ -16,6 +16,7 @@ public sealed class MainScene : IScene
 {
     private readonly Effects _fx;
     private readonly GameCamera _camera;
+    private readonly StepTime _time;
 
     // mainscreen.js:62
     private string? _state;
@@ -38,6 +39,10 @@ public sealed class MainScene : IScene
     /// The tuning profile for the world (long-jump gravity, read by the runner, builder and game logic) and the
     /// environment (lightning timing); null is <see cref="Tuning.Original"/>.
     /// </param>
+    /// <param name="time">
+    /// The step's time, handed to the director, the world pieces and the game logic; null is
+    /// <see cref="StepTime.Fixed"/>. Only a variable time writes <see cref="Character.Seconds"/>.
+    /// </param>
     public MainScene(
         Effects fx,
         GameCamera camera,
@@ -48,26 +53,34 @@ public sealed class MainScene : IScene
         InputRecorder? recorder = null,
         string? playerName = null,
         Action<string>? savePlayerName = null,
-        Tuning? tuning = null)
+        Tuning? tuning = null,
+        StepTime? time = null)
     {
         _fx = fx;
         _camera = camera;
+        _time = time ?? StepTime.Fixed;
         // mainscreen.js:63-68, in the JS order
         World = new MainWorld { Tuning = tuning ?? Tuning.Original };
-        Director = new Director(fx, random, measure);
+        Director = new Director(fx, random, measure, _time);
         // A6 name entry and View Champions (T15)
         Director.PlayerName = playerName;
         Director.OnPlayerNameSaved = savePlayerName;
         Director.ScoreBoard = scoreBoard;
         Platforms = new PlatformBuilder(World, Director) { Rng = random };
         Scenary = new ScenaryBuilder(Director);
-        Additional = new AdditionalScenary(Scenary, Director) { Rng = random };
+        Additional = new AdditionalScenary(Scenary, Director) { Rng = random, Time = _time };
         Character = new Character(World, Platforms);
-        Environment = new WorldEnvironment(Director, Platforms, _fx) { Rng = random, Tuning = World.Tuning };
+        Environment = new WorldEnvironment(Director, Platforms, _fx)
+        {
+            Rng = random, Tuning = World.Tuning, Time = _time,
+        };
         // director.js:4 (built inside the director in the JS; it needs the platform builder and character here)
         Recorder = recorder ?? new InputRecorder();
         GameLogic = new GameLogic(World, Director, Platforms, Character, Director.Server, random, scoreBoard,
-            installToken, Recorder);
+            installToken, Recorder)
+        {
+            Time = _time,
+        };
         Director.GameLogic = GameLogic;
         // effectscontroller.js:40: Game_Start sets environment.dropletsGenerateWarp = true; the director triggers
         // Game_Start at game_in (director.js:174) and calls this hook after it.
@@ -163,8 +176,19 @@ public sealed class MainScene : IScene
 
     public void Exit() { }
 
-    /// <summary><c>this.character.update()</c> (<c>mainscreen.js:173</c>), with the step's left button held.</summary>
-    private void UpdateCharacter(StepContext ctx) => Character.Update(ctx.Input.LeftHeld);
+    /// <summary>
+    /// <c>this.character.update()</c> (<c>mainscreen.js:173</c>), with the step's left button held. A variable time
+    /// sets the runner's step length first; a fixed one never writes it (its default, or a test's override, holds).
+    /// </summary>
+    private void UpdateCharacter(StepContext ctx)
+    {
+        if (!_time.IsFixed)
+        {
+            Character.Seconds = _time.Seconds;
+        }
+
+        Character.Update(ctx.Input.LeftHeld);
+    }
 
     /// <summary><c>this.character.draw()</c> (<c>mainscreen.js:186</c>).</summary>
     private void DrawCharacter(StepContext ctx) => Character.Draw(ctx.Draw);

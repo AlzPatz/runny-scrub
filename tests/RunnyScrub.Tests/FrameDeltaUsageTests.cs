@@ -80,14 +80,64 @@ public class FrameDeltaUsageTests
             .Where(l => l.Contains("dtSeconds", StringComparison.Ordinal))
             .ToList();
         const string feed = "_clock.Advance(dtSeconds)";
+        // Changed for the variable time step: the variable path's one other use, setting the step's time from the
+        // frame's dt (StepTime.Set caps it at 1/30 and refuses a non-finite or non-positive dt), is also allowed.
+        const string variableFeed = "_time.Set(dtSeconds)";
 
         var other = lines
             .Where(l => !l.Contains("Frame(float dtSeconds", StringComparison.Ordinal)
-                && !l.Contains(feed, StringComparison.Ordinal))
+                && !l.Contains(feed, StringComparison.Ordinal)
+                && !l.Contains(variableFeed, StringComparison.Ordinal))
             .Select(l => l.Trim())
             .ToList();
         Assert.Empty(other);
         Assert.Equal(1, lines.Count(l => l.Contains(feed, StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// The fixed step constant only where the fixed step is meant: its own clock, <c>StepTime.Fixed</c>, the score's
+    /// steps-to-seconds, the ramp's planning integrator, the runner's default step, and GameLogic's fixed RampTime
+    /// branch. Every other step reads its <c>StepTime</c>. The intro's and the menu scroll's literal 0.016666667 only
+    /// on a line that branches on <c>IsFixed</c>.
+    /// </summary>
+    [Fact]
+    public void FixedStepSecondsOnlyWhereAllowed()
+    {
+        var allowed = new[]
+        {
+            Rel("RunnyScrub", "Engine", "FixedStepClock.cs"),
+            Rel("RunnyScrub", "Engine", "StepTime.cs"),
+            Rel("RunnyScrub", "Score", "ScoreFormula.cs"),
+            Rel("RunnyScrub", "Scenes", "DifficultyRamp.cs"),
+            Rel("RunnyScrub", "Scenes", "Character.cs"),
+            Rel("RunnyScrub", "Scenes", "GameLogic.cs"),
+        };
+        var gameLogic = Rel("RunnyScrub", "Scenes", "GameLogic.cs");
+        var files = SourceFiles();
+
+        var stepHits = files
+            .SelectMany(f => f.Code
+                .Where(l => l.Contains("FixedStepClock.StepSeconds", StringComparison.Ordinal))
+                .Select(l => (f.Rel, Line: l.Trim())))
+            .ToList();
+        Assert.NotEmpty(stepHits);
+        Assert.Empty(stepHits.Where(h => !allowed.Contains(h.Rel)).Select(h => $"{h.Rel}: {h.Line}"));
+        Assert.Empty(stepHits
+            .Where(h => h.Rel == gameLogic
+                && !(h.Line.Contains("RampTime", StringComparison.Ordinal)
+                    && h.Line.Contains("IsFixed", StringComparison.Ordinal)))
+            .Select(h => $"{h.Rel}: {h.Line}"));
+
+        var literalAllowed = new[] { gameLogic, Rel("RunnyScrub", "Scenes", "Director.cs") };
+        var literalHits = files
+            .SelectMany(f => f.Code
+                .Where(l => l.Contains("0.016666667", StringComparison.Ordinal))
+                .Select(l => (f.Rel, Line: l.Trim())))
+            .ToList();
+        Assert.Equal(2, literalHits.Count);
+        Assert.Empty(literalHits
+            .Where(h => !literalAllowed.Contains(h.Rel) || !h.Line.Contains("IsFixed", StringComparison.Ordinal))
+            .Select(h => $"{h.Rel}: {h.Line}"));
     }
 
     [Fact]

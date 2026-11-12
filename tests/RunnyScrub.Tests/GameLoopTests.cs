@@ -499,4 +499,51 @@ public class GameLoopTests
         // No per-step reset: steps 3 and 4 start where step 2 left the camera.
         Assert.Equal(new[] { Vector2.Zero, Vector2.Zero, moved, moved }, pan.PositionAtStart);
     }
+
+    /// <summary>Records the step time's seconds on every step.</summary>
+    private sealed class TimeScene(StepTime time) : IScene
+    {
+        public List<double> Seconds { get; } = [];
+
+        public string Name => "Time";
+
+        public void Enter() { }
+
+        public void Update(StepContext ctx) => Seconds.Add(time.Seconds);
+
+        public void Draw(SceneDrawContext ctx) { }
+
+        public void Exit() { }
+    }
+
+    [Fact]
+    public void GameLoop_Variable_OneStepPerFrame()
+    {
+        var time = StepTime.Variable();
+        var scene = new TimeScene(time);
+        var scenes = new SceneManager([scene]);
+        scenes.Start();
+        var holdAsked = 0;
+        var loop = new GameLoop(
+            scenes, new SoundManager(new FakeSoundBackend()), new GameCamera(), new StepInput([]), null,
+            () =>
+            {
+                holdAsked++;
+                return true;
+            },
+            time);
+
+        // One step per frame whatever the dt: 1/144, 0.05 (capped at 1/30) and 1 ms (no floor in the loop).
+        Assert.Equal(1, loop.Frame(1f / 144f, NoInput));
+        Assert.Equal(1, loop.Frame(0.05f, NoInput));
+        Assert.Equal(1, loop.Frame(0.001f, NoInput));
+        // No step for a zero or non-finite dt.
+        Assert.Equal(0, loop.Frame(0f, NoInput));
+        Assert.Equal(0, loop.Frame(float.NaN, NoInput));
+
+        Assert.Equal(new[] { (double)(1f / 144f), 1.0 / 30.0, (double)0.001f }, scene.Seconds);
+        Assert.Equal(3, loop.Tick);
+        // holdSteps (frame capture) is never asked under the variable step.
+        Assert.Equal(0, holdAsked);
+    }
 }

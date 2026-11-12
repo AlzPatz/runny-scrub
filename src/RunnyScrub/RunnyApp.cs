@@ -11,7 +11,9 @@ using InputMode = RunnyScrub.Engine.InputMode;
 namespace RunnyScrub;
 
 /// <summary>
-/// The yak2d application shell: a window titled "Runny Scrub", a fixed 60 Hz logic step in the original update order (<see cref="GameLoop"/>), the last step's
+/// The yak2d application shell: a window titled "Runny Scrub", the logic step in the original update order
+/// (<see cref="GameLoop"/>; in normal play once per displayed frame with that frame's dt, in check runs and captures a
+/// fixed 60 Hz step, see <see cref="UseVariableStep"/>), the last step's
 /// draw list redrawn every frame. World sprites and GUI sprites go to two draw stages; the live shockwaves'
 /// gradient quads (<see cref="ShockwaveQuads"/>) go to a third, alpha-blended stage drawn into the gradient buffer.
 /// Every frame the
@@ -40,7 +42,11 @@ public sealed class RunnyApp : IApplication
     private readonly GameCamera _gameCamera = new();
 
     // The screen-effect state machine (effects.js); its RenderState is what the render passes read.
-    private readonly Effects _effects = new();
+    private readonly Effects _effects;
+
+    // The step's time: variable in normal play, fixed in check runs and captures (UseVariableStep). One instance is
+    // shared by the loop (which sets it each frame) and every component that advances by the step.
+    private readonly StepTime _time;
 
     private readonly DebugSettings _debug = DebugSettings.FromEnvironment();
     private readonly WindowSettings _window = WindowSettings.FromEnvironment();
@@ -96,28 +102,40 @@ public sealed class RunnyApp : IApplication
     public RunnyApp()
     {
         _capture = new FrameCapture(_captureSettings);
+        _time = UseVariableStep(_window, _captureSettings) ? StepTime.Variable() : StepTime.Fixed;
+        _effects = new Effects { Time = _time };
     }
 
-    public StartupConfig Configure() => CreateStartupConfig(_captureSettings);
+    public StartupConfig Configure() =>
+        CreateStartupConfig(_captureSettings, UseVariableStep(_window, _captureSettings));
 
-    // The normal-play config (capture off).
-    public static StartupConfig CreateStartupConfig() => CreateStartupConfig(CaptureSettings.Disabled);
+    /// <summary>
+    /// Normal play runs the sim once per displayed frame with that frame's dt (<see cref="StepTime.Variable"/>); a
+    /// check run or a capture keeps the fixed 1/60 step (<see cref="StepTime.Fixed"/>).
+    /// </summary>
+    public static bool UseVariableStep(WindowSettings window, CaptureSettings capture) =>
+        !window.CheckMode && !capture.Enabled;
+
+    // The normal-play config (capture off, variable step).
+    public static StartupConfig CreateStartupConfig() => CreateStartupConfig(CaptureSettings.Disabled, variableStep: true);
 
     // Static so StartupConfigTests can check it without a window.
-    public static StartupConfig CreateStartupConfig(CaptureSettings capture) => new()
+    public static StartupConfig CreateStartupConfig(CaptureSettings capture, bool variableStep) => new()
     {
         // Do not remove the update-period settings below. With UpdatePeriodType and
         // FixedOrSmallestUpdateTimeStepInSeconds left at their C# defaults, yak2d calls Update with
         // timeSinceLastUpdateSeconds = 0 every time. FixedStepClock.Advance(0) then returns 0 steps, so no scene
         // logic runs and the tick counter (and frame capture) never moves. A fixed 1/60 s period gives dt = 1/60 per
-        // Update, which is exactly one FixedStepClock step.
-        UpdatePeriodType = UpdatePeriod.Fixed,
-        FixedOrSmallestUpdateTimeStepInSeconds = 1f / 60f,
+        // Update, which is exactly one FixedStepClock step. Variable (normal play): one Update per displayed frame
+        // with its real dt, one step each; 1/500 s is the floor (yak2d skips an update shorter than 2 ms and carries
+        // the time over to the next one).
+        UpdatePeriodType = variableStep ? UpdatePeriod.Variable : UpdatePeriod.Fixed,
+        FixedOrSmallestUpdateTimeStepInSeconds = variableStep ? 1f / 500f : 1f / 60f,
         ProcessFractionalUpdatesBeforeDraw = false,
         RequireAtleastOneUpdatePerDraw = false,
         // Vsync off while capturing: lockstep ties each step to a presented frame, and GNOME throttles the present of
         // a hidden or occluded window to 1 Hz, so a vsynced capture crawls at 1 step/s. Normal play keeps vsync.
-        SyncToVerticalBlank = !capture.Enabled,
+        SyncToVerticalBlank = variableStep || !capture.Enabled,
         FpsCalculationUpdatePeriod = 1f,
         WindowTitle = WindowTitle,
         // StartupConfig.WindowWidth/WindowHeight are int.
@@ -182,14 +200,15 @@ public sealed class RunnyApp : IApplication
 
         var recorder = new InputRecorder();
         _scenes = new SceneManager(CreateScenes(_sprites, _effects, _gameCamera, _random, _debug.Enabled, board, token,
-            recorder, playerName, savePlayerName, tuning));
+            recorder, playerName, savePlayerName, tuning, _time));
         var input = new StepInput(AutoclickSettings.FromEnvironment().Ticks, InputScriptSettings.FromEnvironment().Events);
         // While a listed tick awaits its read-back no step runs, so tick_N.png is step N's draw list. In capture runs
         // (lockstep) no step runs either while the last completed step has not been rendered, so the feedback advances
         // once per step with that step's own state (k ≤ 1 in FeedbackClock), as the reference's one render per step.
         _loop = new GameLoop(
             _scenes, _sound, _gameCamera, input, _capture.OnTick,
-            () => _capture.AwaitingRender || (_capture.Lockstep && _feedback.IsBehind(_loop.Tick)));
+            () => _capture.AwaitingRender || (_capture.Lockstep && _feedback.IsBehind(_loop.Tick)),
+            time: _time);
         // The input recorder sits right after each step's input is consumed (survey §7).
         _loop.OnInput = recorder.Record;
         // graphics.update (sfx.update) after game.update every step (core.js:378-386).
@@ -280,10 +299,11 @@ public sealed class RunnyApp : IApplication
         InputRecorder? recorder = null,
         string? playerName = null,
         Action<string>? savePlayerName = null,
-        Tuning? tuning = null)
+        Tuning? tuning = null,
+        StepTime? time = null)
     {
         var game = RunnyGame.Create(effects, camera, random, sprites, scoreBoard, installToken, recorder, playerName,
-            savePlayerName, tuning);
+            savePlayerName, tuning, time);
         if (includeDebugScenes)
         {
             return new IScene[] { new SmokeScene(sprites) }.Concat(game).ToArray();

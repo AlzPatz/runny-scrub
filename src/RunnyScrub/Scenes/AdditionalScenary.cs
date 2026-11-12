@@ -29,6 +29,9 @@ public sealed class AdditionalScenary(ScenaryBuilder scenary, Director director)
     /// <summary>The stream every <c>Math.random</c> here draws from: the global stream (A3).</summary>
     public IRandomSource Rng { get; set; } = null!;
 
+    /// <summary>The step's time the spotlights advance by (<see cref="StepTime.Fixed"/> unless set).</summary>
+    public StepTime Time { get; init; } = StepTime.Fixed;
+
     /// <summary><c>numSpotLightActive</c> (<c>:17</c>).</summary>
     public int NumSpotLightActive { get; private set; }
 
@@ -63,7 +66,7 @@ public sealed class AdditionalScenary(ScenaryBuilder scenary, Director director)
         CheckForAnySpotLightsToAdd();
 
         // :69-89 update the spotlights we have
-        double step = FixedStepClock.StepSeconds;
+        double step = Time.Seconds;
         _activeCount = 0;
         for (var s = 0; s < MaxNumSpotLights; s++)
         {

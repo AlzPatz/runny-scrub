@@ -56,8 +56,11 @@ cheating more work than it is worth, in two stages.
 Cheap checks on every `POST /scores`, before storing:
 
 - The score matches `ScoreFormula` for the submitted distance, seconds and platforms.
-- Time against steps: `seconds` must equal `steps × 1/60` (the fixed step; the client computes it as steps × the
-  float step widened to double), within a small tolerance.
+- Time against steps: for a submission without `timeStep` (a fixed-step run), `seconds` must equal `steps × 1/60`
+  (the fixed step; the client computes it as steps × the float step widened to double), within a small tolerance.
+  A submission with `timeStep: "variable"` (normal play, see stage 2) is checked by `SubmissionCheck.IsConsistent`
+  in `src/RunnyScrub/Score/SubmissionCheck.cs` instead: `steps ≥ 1` and `0 < seconds ≤ steps × 1/30` (the loop caps
+  each frame's dt at 1/30 s; there is no lower bound per frame), besides the score matching `ScoreFormula`.
 - Distance against time: `distance ≤ 475 px/s · t + slack`. 475 px/s is the runner's top speed, and the P0 sim found
   `d = 475·t − 86 px` on every run (sd 2 px), so a small slack (for example 64 px) is plenty.
 - Platforms against time: `platforms ≤ 0.8 per second · t` (+1 for very short runs). The sim measured about 0.6 per
@@ -97,6 +100,13 @@ The recorder seam is `GameLoop.Frame`, right after `var state = input.Consume(Ti
 seam the scripted-input tool uses. Ticket T16's `ReplayDriverTests` check the replay locally: the run recorded
 through the real loop (the trace run, seed 12345) must replay to the same death step and score, and flipping one held
 bit must change the outcome. Runs that fail replay are kept but hidden, for the operator to look at.
+
+Normal play is variable-step: the sim runs once per displayed frame with that frame's real dt (capped at 1/30 s), so
+`steps` counts frames and `seconds` is their summed time. No per-frame dt is logged (the input log is still one
+left-held bit per frame), so such a run cannot be replayed exactly. Its submission carries `timeStep: "variable"`
+(the last key), is checked with `SubmissionCheck` (stage 1), and is not replayed: `ReplayDriver.Replay` returns null
+for any submission with a `timeStep`. Fixed-step runs (check runs and captures, at a fixed 1/60) have no `timeStep`
+key, are byte-identical to before, and replay exactly as described above.
 
 ## Server-issued seed
 

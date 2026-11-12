@@ -13,6 +13,10 @@ namespace RunnyScrub.Engine;
 /// never reset between steps.
 /// <paramref name="holdSteps"/> (frame capture) is asked before every step; while it returns true no further step
 /// runs, and the clock's remaining steps for that frame are dropped. Null (the default) never holds.
+/// With <paramref name="time"/> null or <see cref="StepTime.Fixed"/> (check runs, capture, lockstep, tests) a frame
+/// runs the whole 1/60 steps the <see cref="FixedStepClock"/> makes of its dt. With a variable time (normal play) a
+/// frame runs exactly one step of its own dt (capped at <see cref="StepTime.MaxSeconds"/>) when that dt is finite and
+/// positive, else none; <paramref name="holdSteps"/> is never asked then.
 /// </summary>
 public sealed class GameLoop(
     SceneManager scenes,
@@ -20,9 +24,11 @@ public sealed class GameLoop(
     GameCamera camera,
     StepInput input,
     Action<int>? onTick = null,
-    Func<bool>? holdSteps = null)
+    Func<bool>? holdSteps = null,
+    StepTime? time = null)
 {
     private readonly FixedStepClock _clock = new();
+    private readonly StepTime _time = time ?? StepTime.Fixed;
 
     /// <summary>The draw requests of the last step that ran; replayed every frame.</summary>
     public StepDrawList Requests { get; } = new();
@@ -47,10 +53,19 @@ public sealed class GameLoop(
     public int Frame(float dtSeconds, FrameInput frameInput)
     {
         input.Frame(frameInput);
-        var steps = _clock.Advance(dtSeconds);
+        int steps;
+        if (_time.IsFixed)
+        {
+            steps = _clock.Advance(dtSeconds);
+        }
+        else
+        {
+            steps = _time.Set(dtSeconds) ? 1 : 0;
+        }
+
         for (var i = 0; i < steps; i++)
         {
-            if (holdSteps is not null && holdSteps())
+            if (_time.IsFixed && holdSteps is not null && holdSteps())
             {
                 // The listed tick's draw list stays in Requests until its frame has been rendered.
                 return i;
@@ -71,7 +86,7 @@ public sealed class GameLoop(
             // so the next step starts from the same position and zoom.
             Requests.CameraPosition = camera.Position;
             Requests.CameraZoom = camera.Zoom;
-            sound.Update(FixedStepClock.StepSeconds);
+            sound.Update((float)_time.Seconds);
             Tick++;
             onTick?.Invoke(Tick);
         }

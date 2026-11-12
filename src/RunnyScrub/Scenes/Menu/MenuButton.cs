@@ -79,6 +79,9 @@ public sealed class MenuButton
         _y1 = y + hh;
     }
 
+    /// <summary>The step's time the flash advances by (<see cref="StepTime.Fixed"/> unless set).</summary>
+    public StepTime Time { get; init; } = StepTime.Fixed;
+
     /// <summary>Whether the button takes presses (<c>active</c>); the director rewrites it (<c>director.js:2161-2172</c>).</summary>
     public bool Active { get; set; }
 
@@ -159,7 +162,7 @@ public sealed class MenuButton
         }
         else if (IsFlashing)
         {
-            _flashCount += (double)FixedStepClock.StepSeconds; // frameTimer.seconds, :63
+            _flashCount += Time.Seconds; // frameTimer.seconds, :63
             if (_flashCount > FlashDuration)
             {
                 IsFlashing = false;

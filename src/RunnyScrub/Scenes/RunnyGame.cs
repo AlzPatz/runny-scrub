@@ -24,7 +24,8 @@ public static class RunnyGame
     /// <paramref name="scoreBoard"/>, <paramref name="installToken"/> and <paramref name="recorder"/> go to the main
     /// screen's game logic (see <see cref="MainScene"/>); <paramref name="playerName"/> and
     /// <paramref name="savePlayerName"/> to its director's name entry (A6). <paramref name="tuning"/> is the main
-    /// screen's profile (null: <see cref="Tuning.Original"/>, as every test and capture uses).
+    /// screen's profile (null: <see cref="Tuning.Original"/>, as every test and capture uses). <paramref name="time"/>
+    /// is the step's time for the splash and main screens (null: <see cref="StepTime.Fixed"/>).
     /// </summary>
     public static IReadOnlyList<IScene> Create(
         Effects effects,
@@ -36,11 +37,12 @@ public static class RunnyGame
         InputRecorder? recorder = null,
         string? playerName = null,
         Action<string>? savePlayerName = null,
-        Tuning? tuning = null)
+        Tuning? tuning = null,
+        StepTime? time = null)
     {
         var main = new MainScene(effects, camera, random, measure, scoreBoard, installToken, recorder, playerName,
-            savePlayerName, tuning);
-        var splash = new SplashScene(effects, camera, main);
+            savePlayerName, tuning, time);
+        var splash = new SplashScene(effects, camera, main, time);
         var clickToPlay = new ClickToPlayScene(splash);
         return new IScene[] { clickToPlay, splash, main };
     }

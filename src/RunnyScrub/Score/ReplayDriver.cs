@@ -25,8 +25,10 @@ public sealed record ReplayResult(int Steps, double Distance, double Seconds, in
 public static class ReplayDriver
 {
     /// <summary>
-    /// Replays <paramref name="submission"/>. Null when the input log is empty, ends before the runner dies, or the
-    /// game logic reaches a state a run cannot (the replay never enters the menus).
+    /// Replays <paramref name="submission"/>. Null when the run was played at the variable step
+    /// (<see cref="ScoreSubmission.TimeStep"/> not null: no per-frame dt is logged, so it is not replayed; it is checked
+    /// with <see cref="SubmissionCheck"/> instead), the input log is empty, ends before the runner dies, or the game
+    /// logic reaches a state a run cannot (the replay never enters the menus).
     /// </summary>
     /// <param name="submission">The run: <see cref="ScoreSubmission.RunSeed"/>, <see cref="ScoreSubmission.PlatformSnapshot"/> and <see cref="ScoreSubmission.InputLog"/>.</param>
     /// <param name="measure">
@@ -37,6 +39,11 @@ public static class ReplayDriver
     /// <exception cref="ArgumentException">The submission has no platform snapshot.</exception>
     public static ReplayResult? Replay(ScoreSubmission submission, SpriteBatch measure)
     {
+        if (submission.TimeStep is not null)
+        {
+            return null;
+        }
+
         var bits = InputLogCodec.Decode(submission.InputLog.Data);
         if (bits.Length == 0)
         {

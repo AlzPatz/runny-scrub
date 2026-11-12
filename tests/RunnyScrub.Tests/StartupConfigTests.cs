@@ -4,12 +4,20 @@ using RunnyScrub.Tools;
 
 namespace RunnyScrub.Tests;
 
+/// <remarks>
+/// Edited for the variable time step: normal play (<see cref="RunnyApp.CreateStartupConfig()"/>) is now
+/// <c>UpdatePeriod.Variable</c> with a 1/500 floor and vsync on, so the fixed-60 Hz asserts take the fixed config
+/// (<c>CreateStartupConfig(capture, variableStep: false)</c>, the check-run config), which keeps today's values; the
+/// one-argument <c>CreateStartupConfig(CaptureSettings)</c> was replaced by the two-argument overload. The vsync test
+/// compares the fixed config without and with capture, and <see cref="StepMode_CheckAndCaptureAreFixed"/> is new.
+/// </remarks>
 public class StartupConfigTests
 {
     [Fact]
     public void UpdatePeriod_IsFixedSixtyHertz_AndTicksTheClockOncePerUpdate()
     {
-        var config = RunnyApp.CreateStartupConfig();
+        // Changed: the fixed config (check runs), not the parameterless one, which is now variable.
+        var config = RunnyApp.CreateStartupConfig(CaptureSettings.Disabled, variableStep: false);
 
         // Both fields must be set, or yak2d calls Update with dt = 0 and no step ever runs (the dead clock).
         Assert.Equal(UpdatePeriod.Fixed, config.UpdatePeriodType);
@@ -38,10 +46,11 @@ public class StartupConfigTests
     [Fact]
     public void Vsync_IsOnInNormalPlay_AndOffWhileCapturing()
     {
-        var off = RunnyApp.CreateStartupConfig(CaptureSettings.Disabled);
+        // Changed: both sides are the fixed config (a capture is always fixed-step), without and with capture.
+        var off = RunnyApp.CreateStartupConfig(CaptureSettings.Disabled, variableStep: false);
         var capture = CaptureSettings.Parse(new Dictionary<string, string?> { [CaptureSettings.DirKey] = "/tmp/shots" });
         Assert.True(capture.Enabled);
-        var on = RunnyApp.CreateStartupConfig(capture);
+        var on = RunnyApp.CreateStartupConfig(capture, variableStep: false);
 
         Assert.True(off.SyncToVerticalBlank);
         Assert.False(on.SyncToVerticalBlank);
@@ -60,6 +69,58 @@ public class StartupConfigTests
         Assert.Equal(off.WindowIsResizable, on.WindowIsResizable);
         Assert.Equal(off.TextureFolderRootName, on.TextureFolderRootName);
         Assert.Equal(off.FontFolder, on.FontFolder);
+    }
+
+    [Fact]
+    public void StepMode_CheckAndCaptureAreFixed()
+    {
+        var capture = CaptureSettings.Parse(new Dictionary<string, string?> { [CaptureSettings.DirKey] = "/tmp/shots" });
+        Assert.True(capture.Enabled);
+        var check = new WindowSettings { CheckMode = true };
+
+        Assert.False(RunnyApp.UseVariableStep(check, CaptureSettings.Disabled));
+        Assert.False(RunnyApp.UseVariableStep(check, capture));
+        Assert.False(RunnyApp.UseVariableStep(WindowSettings.Normal, capture));
+        Assert.True(RunnyApp.UseVariableStep(WindowSettings.Normal, CaptureSettings.Disabled));
+
+        // The fixed configs are today's, field for field.
+        foreach (var fixedConfig in new[]
+                 {
+                     RunnyApp.CreateStartupConfig(CaptureSettings.Disabled, variableStep: false),
+                     RunnyApp.CreateStartupConfig(capture, variableStep: false),
+                 })
+        {
+            Assert.Equal(UpdatePeriod.Fixed, fixedConfig.UpdatePeriodType);
+            Assert.Equal(1f / 60f, fixedConfig.FixedOrSmallestUpdateTimeStepInSeconds);
+            Assert.False(fixedConfig.ProcessFractionalUpdatesBeforeDraw);
+            Assert.False(fixedConfig.RequireAtleastOneUpdatePerDraw);
+            Assert.Equal(1f, (float)fixedConfig.FpsCalculationUpdatePeriod);
+            Assert.Equal("Runny Scrub", fixedConfig.WindowTitle);
+            Assert.Equal(800, (int)fixedConfig.WindowWidth);
+            Assert.Equal(600, (int)fixedConfig.WindowHeight);
+            Assert.True(fixedConfig.WindowIsResizable);
+            Assert.Equal(RunnyApp.TextureFolderRoot, fixedConfig.TextureFolderRootName);
+            Assert.Equal(RunnyApp.FontFolder, fixedConfig.FontFolder);
+        }
+
+        Assert.True(RunnyApp.CreateStartupConfig(CaptureSettings.Disabled, variableStep: false).SyncToVerticalBlank);
+        Assert.False(RunnyApp.CreateStartupConfig(capture, variableStep: false).SyncToVerticalBlank);
+
+        // Normal play: variable with the 1/500 floor and vsync on; every other field as the fixed config.
+        var variable = RunnyApp.CreateStartupConfig();
+        var reference = RunnyApp.CreateStartupConfig(CaptureSettings.Disabled, variableStep: false);
+        Assert.Equal(UpdatePeriod.Variable, variable.UpdatePeriodType);
+        Assert.Equal(1f / 500f, variable.FixedOrSmallestUpdateTimeStepInSeconds);
+        Assert.True(variable.SyncToVerticalBlank);
+        Assert.Equal(reference.ProcessFractionalUpdatesBeforeDraw, variable.ProcessFractionalUpdatesBeforeDraw);
+        Assert.Equal(reference.RequireAtleastOneUpdatePerDraw, variable.RequireAtleastOneUpdatePerDraw);
+        Assert.Equal(reference.FpsCalculationUpdatePeriod, variable.FpsCalculationUpdatePeriod);
+        Assert.Equal(reference.WindowTitle, variable.WindowTitle);
+        Assert.Equal(reference.WindowWidth, variable.WindowWidth);
+        Assert.Equal(reference.WindowHeight, variable.WindowHeight);
+        Assert.Equal(reference.WindowIsResizable, variable.WindowIsResizable);
+        Assert.Equal(reference.TextureFolderRootName, variable.TextureFolderRootName);
+        Assert.Equal(reference.FontFolder, variable.FontFolder);
     }
 
     [Fact]

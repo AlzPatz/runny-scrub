@@ -11,29 +11,44 @@ namespace RunnyScrub.Tests;
 /// throwaway cosmetic stream, the director in its game state, <see cref="GameLogic.StartReplay"/> with the run seed),
 /// minus the snapshot restore (a fresh builder is the state a snapshot of it would restore), stepped in the replay's
 /// update order with one left-held bit per step.
+/// With a <see cref="StepTime"/> every component that advances by the step is given it (as <see cref="MainScene"/>
+/// wires them); without one they are built exactly as before, so they run the fixed step.
 /// </summary>
 internal sealed class HeadlessGame
 {
     private readonly GameCamera _camera = new() { Zoom = 0.7f };
     private readonly StepDrawList _draw = new();
 
-    public HeadlessGame(Tuning tuning, uint runSeed)
+    public HeadlessGame(Tuning tuning, uint runSeed, StepTime? time = null)
     {
+        Time = time;
         var cosmetic = new Mulberry32(0);
-        var fx = new Effects();
+        var fx = time is null ? new Effects() : new Effects { Time = time };
+        Fx = fx;
         World = new MainWorld
         {
             CharacterSpeedTarget = MainWorld.CharacterSpeedBase, DifficultyCurrentScalar = 0.3, Tuning = tuning,
         };
-        Director = new Director(fx, cosmetic, Directors.Measure());
+        Director = time is null
+            ? new Director(fx, cosmetic, Directors.Measure())
+            : new Director(fx, cosmetic, Directors.Measure(), time);
         Platforms = new PlatformBuilder(World, Director) { Rng = cosmetic };
         Platforms.Initialise();
         Scenary = new ScenaryBuilder(Director);
-        Additional = new AdditionalScenary(Scenary, Director) { Rng = cosmetic };
+        Additional = time is null
+            ? new AdditionalScenary(Scenary, Director) { Rng = cosmetic }
+            : new AdditionalScenary(Scenary, Director) { Rng = cosmetic, Time = time };
         Character = new Character(World, Platforms);
-        Environment = new WorldEnvironment(Director, Platforms, fx) { Rng = cosmetic };
+        Environment = time is null
+            ? new WorldEnvironment(Director, Platforms, fx) { Rng = cosmetic }
+            : new WorldEnvironment(Director, Platforms, fx) { Rng = cosmetic, Time = time };
         Recorder = new InputRecorder();
-        Logic = new GameLogic(World, Director, Platforms, Character, Director.Server, cosmetic, null, "", Recorder);
+        Logic = time is null
+            ? new GameLogic(World, Director, Platforms, Character, Director.Server, cosmetic, null, "", Recorder)
+            : new GameLogic(World, Director, Platforms, Character, Director.Server, cosmetic, null, "", Recorder)
+            {
+                Time = time,
+            };
         Director.GameLogic = Logic;
 
         Director.ChangeStateMenu("game");
@@ -41,6 +56,16 @@ internal sealed class HeadlessGame
         Logic.StartReplay(runSeed);
     }
 
+    /// <summary>The time given at construction (null: built as before, fixed).</summary>
+    public StepTime? Time { get; }
+
+    /// <summary>
+    /// When true, each step ends with the effects update, as the loop's effects hook runs after the scene's Update.
+    /// Off by default (the replay order has no effects update).
+    /// </summary>
+    public bool RunEffects { get; init; }
+
+    public Effects Fx { get; }
     public MainWorld World { get; }
     public Director Director { get; }
     public PlatformBuilder Platforms { get; }
@@ -50,6 +75,12 @@ internal sealed class HeadlessGame
     public WorldEnvironment Environment { get; }
     public InputRecorder Recorder { get; }
     public GameLogic Logic { get; }
+
+    /// <summary>The last step's draw list.</summary>
+    public StepDrawList Draw => _draw;
+
+    /// <summary>The render camera as the last step left it.</summary>
+    public GameCamera Camera => _camera;
 
     /// <summary>One step in <see cref="ReplayDriver"/>'s order, with the left button held or not.</summary>
     public void Step(bool held)
@@ -64,5 +95,27 @@ internal sealed class HeadlessGame
         Platforms.Update();
         Director.UpdateCameraBounds(_camera);
         Environment.Update();
+        if (RunEffects)
+        {
+            Fx.Update();
+        }
+    }
+
+    /// <summary>
+    /// One variable-step frame of <paramref name="dt"/>, as <see cref="GameLoop"/> runs it: the time is set (false, and
+    /// no step, for a non-finite or non-positive dt), the runner's step length follows it as <see cref="MainScene"/>
+    /// sets it, then one <see cref="Step(bool)"/>. Needs a variable <see cref="Time"/>.
+    /// </summary>
+    public bool Step(bool held, float dt)
+    {
+        var time = Time ?? throw new InvalidOperationException("built without a StepTime");
+        if (!time.Set(dt))
+        {
+            return false;
+        }
+
+        Character.Seconds = time.Seconds;
+        Step(held);
+        return true;
     }
 }

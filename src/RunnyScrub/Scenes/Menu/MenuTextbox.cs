@@ -66,6 +66,9 @@ public sealed class MenuTextbox
         _lenDash = measure.MeasureString("_", font, (float)fontSize);
     }
 
+    /// <summary>The step's time the cursor flicker advances by (<see cref="StepTime.Fixed"/> unless set).</summary>
+    public StepTime Time { get; init; } = StepTime.Fixed;
+
     /// <summary>The typed text (<c>txt</c>); the director sets it.</summary>
     public string Text { get; set; } = "";
 
@@ -91,7 +94,7 @@ public sealed class MenuTextbox
     public void DrawTextInput(StepDrawList draw)
     {
         double wLength = _measure.MeasureString(Text, _font, (float)_fontSize);
-        _flickerCount += FlickerSpeed * (double)FixedStepClock.StepSeconds;
+        _flickerCount += FlickerSpeed * Time.Seconds;
         if (_flickerCount > 2.0 * Math.PI)
         {
             _flickerCount -= 2.0 * Math.PI;

@@ -12,10 +12,16 @@ namespace RunnyScrub.Scenes;
 /// undefined <c>this.splash_fadepercent</c> (NaN) and never read, so they are dropped. The fade uses the game's
 /// constant, as <c>game.splash_fadepercent</c> at <c>:41-46</c> did.
 /// </remarks>
-public sealed class SplashScene(Effects fx, GameCamera camera, IScene main) : IScene
+public sealed class SplashScene(Effects fx, GameCamera camera, IScene main, StepTime? time = null) : IScene
 {
+    // The step's time (null: the fixed step).
+    private readonly StepTime _time = time ?? StepTime.Fixed;
+
     // splashscreen.js:2, 5, 6
     private double _timeCount;
+
+    /// <summary>The splash's elapsed time in seconds (<c>timeCount</c>).</summary>
+    public double TimeCount => _timeCount;
     private double _alpha;
     private bool _shockwaveTriggered;
 
@@ -76,8 +82,8 @@ public sealed class SplashScene(Effects fx, GameCamera camera, IScene main) : IS
         ctx.Draw.Draw(
             "ppsplash", 0f, 0f, CoordinateHelper.Width, CoordinateHelper.Height, 0f, 0.5f,
             1f, 1f, 1f, 1f, 0f, 0f, 1f, 1f);
-        // :72, frameTimer.seconds = the float step widened to double.
-        _timeCount += FixedStepClock.StepSeconds;
+        // :72, frameTimer.seconds: the step's time (fixed: the float step widened to double).
+        _timeCount += _time.Seconds;
     }
 
     public void Draw(SceneDrawContext ctx) { }

@@ -182,7 +182,7 @@ public sealed class MenuKey
 
         if (_isAnimating)
         {
-            _aniCount += (double)FixedStepClock.StepSeconds; // frameTimer.seconds, :120
+            _aniCount += _keyboard.Time.Seconds; // frameTimer.seconds, :120
             if (_aniCount > AniTime)
             {
                 _aniCount = AniTime;
@@ -252,6 +252,9 @@ public sealed class MenuKeyboard
     public double KeyWidth { get; }
 
     internal IScreenShockwaves Sfx { get; }
+
+    /// <summary>The step's time the keys' flash advances by (<see cref="StepTime.Fixed"/> unless set).</summary>
+    public StepTime Time { get; init; } = StepTime.Fixed;
 
     // The shared working_kfx / working_kfy (menu_keyboard.js:163-164), see MenuKey.Draw.
     internal double WorkingKfx { get; set; }

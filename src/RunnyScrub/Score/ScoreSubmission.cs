@@ -7,7 +7,8 @@ namespace RunnyScrub.Score;
 /// <summary>
 /// One finished run, in the shape the future online API takes (schema 1). Serialised with
 /// <see cref="ScoreJson.Options"/> (camelCase): <c>schema, gameVersion, installToken, name, score, distance, seconds,
-/// platforms, runSeed, startedAtUtc, steps, platformSnapshot, inputLog: { encoding, data }</c>.
+/// platforms, runSeed, startedAtUtc, steps, platformSnapshot, inputLog: { encoding, data }</c>, then the optional
+/// <c>gameplayTuning</c> and <c>timeStep</c>.
 /// </summary>
 /// <remarks>
 /// Types the ticket left open (planner's choice, may be overridden): gameVersion a string, runSeed a uint (the
@@ -57,7 +58,7 @@ public sealed class ScoreSubmission
     [JsonPropertyOrder(9)]
     public DateTimeOffset StartedAtUtc { get; set; }
 
-    /// <summary>Fixed steps from the first game step to death.</summary>
+    /// <summary>Steps from the first game step to death (frames, for a <see cref="TimeStep"/> "variable" run).</summary>
     [JsonPropertyOrder(10)]
     public int Steps { get; set; }
 
@@ -75,6 +76,16 @@ public sealed class ScoreSubmission
     [JsonPropertyOrder(13)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GameplayTuning? GameplayTuning { get; set; }
+
+    /// <summary>
+    /// "variable" for a run played at the variable step (normal play: one step per displayed frame, so
+    /// <see cref="Steps"/> counts frames and <see cref="Seconds"/> is their summed time); null (and left out of the
+    /// json) for a fixed-step run, so every fixed-step submission is byte-identical. Variable runs are checked with
+    /// <see cref="SubmissionCheck"/> and not replayed (<see cref="ReplayDriver.Replay"/> returns null).
+    /// </summary>
+    [JsonPropertyOrder(14)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TimeStep { get; set; }
 }
 
 /// <summary>
