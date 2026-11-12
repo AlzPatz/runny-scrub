@@ -37,32 +37,85 @@ internal sealed record JumpPlan(int Hold, int Delay, int Window, double LandingX
 /// <summary>
 /// Reachability by the runner's own code: a scratch <see cref="Character"/> on a scratch <see cref="MainWorld"/> that
 /// shares the live <see cref="PlatformBuilder"/>'s arrays, stepped with <see cref="Character.Update"/> (its 64×128 box,
-/// wall hit, landing, <c>UpdateX</c> then <c>UpdateY</c> with long-jump gravity while held and rising) at the fixed step.
+/// wall hit, landing, <c>UpdateX</c> then <c>UpdateY</c> with long-jump gravity while held and rising) at the step
+/// <see cref="Dt"/> (the fixed step by default; <see cref="Character.Seconds"/> is set to it).
 /// The world's speed target is set from a per-step speed before every step, as the game logic does. Nothing here
 /// writes to the live builder. Every simulation stops at <see cref="Cap"/> steps.
+/// <para>
+/// Every step count is a count of 1/60 steps at the fixed step (today's literals, unchanged); at another dt it is
+/// converted to the same time in steps of dt (the cap, the search's hold grid, AnyJump's holds; see the constructor).
+/// </para>
 /// </summary>
 internal sealed class JumpChecker
 {
-    /// <summary>The step cap of every simulation (10 s of game time).</summary>
-    public const int Cap = 600;
-
     /// <summary>The widest window reported (a wider one is reported as this).</summary>
     public const int WindowCap = 8;
 
-    /// <summary>Hold candidates in search order: tap, run off, the long holds, then every other hold in 1..59.</summary>
-    public static readonly int[] HoldOrder = BuildHoldOrder();
+    /// <summary>The search's hold candidates at the fixed step: tap, run off, the long holds, then every other hold in
+    /// 1..59.</summary>
+    public static readonly int[] HoldOrderAtStep = BuildHoldOrder();
 
     private readonly PlatformBuilder _live;
     private readonly MainWorld _world;
     private readonly Character _runner;
     private readonly List<RunnerStart> _snaps = [];
 
-    public JumpChecker(PlatformBuilder live, Tuning tuning)
+    // AnyJump's largest hold: 60 at 1/60; scaled at another dt.
+    private readonly int _maxHold;
+
+    /// <summary>
+    /// A checker stepping at <paramref name="dt"/>. At the fixed step (the default) every count is today's literal:
+    /// <see cref="Cap"/> 600, <see cref="HoldOrder"/> = <see cref="HoldOrderAtStep"/>, AnyJump's holds 0..60. At another
+    /// dt: Cap = round(10 s / dt); each search hold h ≥ 1 (h + 1 held 1/60 steps) becomes round((h + 1) / 60 / dt) − 1,
+    /// with −1 and 0 kept and duplicates dropped in order; AnyJump tries every hold 0..round(61 / 60 / dt) − 1.
+    /// </summary>
+    public JumpChecker(PlatformBuilder live, Tuning tuning, double dt = FixedStepClock.StepSeconds)
     {
         _live = live;
         _world = new MainWorld { Tuning = tuning, CharacterSpeedTarget = tuning.SpeedStart, DifficultyCurrentScalar = tuning.DifficultyStart };
         _runner = new Character(_world, live) { Active = true };
+        _runner.Seconds = dt;
+        Dt = dt;
+        if (dt == (double)FixedStepClock.StepSeconds)
+        {
+            Cap = 600;
+            HoldOrder = HoldOrderAtStep;
+            _maxHold = 60;
+        }
+        else
+        {
+            Cap = (int)Math.Round(10.0 / dt, MidpointRounding.AwayFromZero);
+            HoldOrder = HoldOrderAtStep
+                .Select(h => h < 0 ? -1 : h == 0 ? 0 : Math.Max(0, StepsFor((h + 1) / 60.0, dt) - 1))
+                .Distinct()
+                .ToArray();
+            _maxHold = StepsFor(61.0 / 60.0, dt) - 1;
+        }
     }
+
+    /// <summary>The step the scratch runner is stepped at, in seconds.</summary>
+    public double Dt { get; }
+
+    /// <summary>The step cap of every simulation (10 s of game time: 600 at 1/60).</summary>
+    public int Cap { get; }
+
+    /// <summary>Hold candidates in search order: <see cref="HoldOrderAtStep"/> at 1/60; the same held times at another
+    /// dt.</summary>
+    public int[] HoldOrder { get; }
+
+    /// <summary>
+    /// The minimum take-off window in steps of <paramref name="dt"/>: 2 at the fixed step, else the same time (2 / 60
+    /// s) rounded up, ceil((2 / 60) / dt): 5 at 1/144, 1 at 1/30.
+    /// </summary>
+    public static int MinWindowSteps(double dt) =>
+        dt == (double)FixedStepClock.StepSeconds
+            ? 2
+            // The 1e-9 keeps an exact whole quotient (1 at 1/30) from rounding up on a last-bit error.
+            : (int)Math.Ceiling((2.0 / 60.0 / dt) - 1e-9);
+
+    // A time in seconds as whole steps of dt (nearest; a midpoint rounds up).
+    private static int StepsFor(double seconds, double dt) =>
+        (int)Math.Round(seconds / dt, MidpointRounding.AwayFromZero);
 
     private enum Outcome
     {
@@ -126,8 +179,8 @@ internal sealed class JumpChecker
         // The last step a press is still taken on (snapshot s is the state before step s).
         var last = leftPlatform ? _snaps.Count - 2 : _snaps.Count - 1;
 
-        // A landing this close to the target's left edge (the box just on it, plus three steps of run) is taken at
-        // once; otherwise the leftmost landing over all holds is the plan.
+        // A landing this close to the target's left edge (the box just on it, plus three 1/60 steps of run: the same
+        // distance at every dt) is taken at once; otherwise the leftmost landing over all holds is the plan.
         var nearLeft = _live.PlatformLeft[target] - (0.5 * MainWorld.CharacterWidth) +
                        (3.0 * speedAt(0) * (double)FixedStepClock.StepSeconds);
         JumpPlan? best = null;
@@ -157,7 +210,8 @@ internal sealed class JumpChecker
     /// The exhaustive question a failure is proved with: can a runner at <paramref name="speed"/> standing anywhere on
     /// <paramref name="from"/> get onto <paramref name="target"/>, directly or by way of <paramref name="via"/> (a skip
     /// island; −1 for none) landed on anywhere and left from anywhere? Every take-off step from the box's first overlap
-    /// of <paramref name="from"/>'s left edge to its last step on it, every hold 0..60 and the run-off are flown with the
+    /// of <paramref name="from"/>'s left edge to its last step on it, every hold 0..60 at 1/60 (scaled at another dt:
+    /// every hold up to the same 61 / 60 s held) and the run-off are flown with the
     /// real <see cref="Character"/>, with no window and no landing point required. That is a superset of what a runner
     /// arriving on the platform can do (it can only be further right, and a landing on the island only further right
     /// too), so false proves the target cannot be reached from <paramref name="from"/> at that speed.
@@ -199,7 +253,7 @@ internal sealed class JumpChecker
         var snaps = _snaps.ToArray();
         for (var s = last; s >= 0; s--)
         {
-            for (var hold = 0; hold <= 60; hold++)
+            for (var hold = 0; hold <= _maxHold; hold++)
             {
                 Load(snaps[s]);
                 if (Fly(s, speedAt, hold + 1, target, false, out _) == Outcome.Landed)

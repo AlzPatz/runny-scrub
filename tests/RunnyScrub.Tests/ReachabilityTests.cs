@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using RunnyScrub.Engine;
 using RunnyScrub.Scenes;
 
@@ -6,7 +7,8 @@ namespace RunnyScrub.Tests;
 /// <summary>
 /// Every platform the builder places is reachable at the speed the runner will have there. A
 /// <see cref="PlatformBuilder"/> on a seeded <see cref="Mulberry32"/> with the real <see cref="RampPlanner"/> builds
-/// ahead of a camera that moves by the ramp's speed every 1/60 step (a fake run clock, no runner); each new platform is
+/// ahead of a camera that moves by the ramp's speed every 1/60 step, or every step of an optional dt (a fake run clock,
+/// no runner; the checker's counts are then converted to the same times in steps of dt); each new platform is
 /// checked against the one before it by <see cref="JumpChecker"/>: from where the runner landed on the previous platform
 /// (its leftmost landing), some hold (tap, run off, or 1..60 held steps) must land on it with no wall hit, over a
 /// take-off window of at least 2 steps (or the take-off on the first step after the landing, with the button held
@@ -31,6 +33,14 @@ public class ReachabilityTests(ITestOutputHelper output)
     private const int SlowPlatforms = 500; // the Slow-tagged frozen-t and corner theories
     private const int ScanPlatforms = 100; // per seed and ramp length: covers a 60 s ramp and more after its knee
     private static readonly uint[] Seeds = [1, 2, 3];
+
+    // Original at dt 1/144: a prefix suffices, since the test only needs its misses to be a subset of the pinned five
+    // (operator scope, 2026-11-12: 3 × 2000 by default, the full 3 × 5000 only if the check-time budget allows).
+    private const int At144OriginalPlatforms = 2000;
+
+    // The display-rate steps the reachability is re-run at (a 144 Hz display; a 30 Hz display or the dt cap).
+    private const double Dt144 = 1.0 / 144.0;
+    private const double Dt30 = 1.0 / 30.0;
 
     // A sweep's step cap: 5000 platforms are about 4.5·10^5 steps at these speeds; four times that is the cap.
     private const int SweepStepCap = 2_000_000;
@@ -92,9 +102,14 @@ public class ReachabilityTests(ITestOutputHelper output)
     /// <paramref name="t0"/> and advances by the fixed step per step when <paramref name="live"/>, else stays (a frozen
     /// ramp time). The camera moves by the ramp's speed at the clock; the runner is 400 px behind it (as in a run). A
     /// pair's take-off time is the arrival at the previous platform's right edge from the runner's x now.
+    /// <para>
+    /// <paramref name="dt"/> (the fixed step by default) is the step of the clock, the camera and the checker's runner;
+    /// the step cap scales by (fixed step) / dt and the minimum window is <see cref="JumpChecker.MinWindowSteps"/>.
+    /// </para>
     /// </summary>
     internal static Report Sweep(
-        Tuning tuning, uint seed, int count, bool live, double t0, PlannerFactory? planner = null)
+        Tuning tuning, uint seed, int count, bool live, double t0, PlannerFactory? planner = null,
+        double dt = FixedStepClock.StepSeconds)
     {
         var ramp = new DifficultyRamp(tuning);
         var world = new MainWorld
@@ -109,7 +124,8 @@ public class ReachabilityTests(ITestOutputHelper output)
         director.CameraFocusX = 128.0 + CoordinateHelper.HalfWidth;
         Func<double> runnerX = () => director.CameraFocusX - CoordinateHelper.HalfWidth;
         builder.Planner = (planner ?? new PlannerFactory(RealPlanner))(ramp, () => clock, runnerX);
-        var checker = new JumpChecker(builder, tuning);
+        var checker = new JumpChecker(builder, tuning, dt);
+        var minWindow = JumpChecker.MinWindowSteps(dt);
 
         const int max = MainWorld.PlatformMaxNumber;
         var active = new sbyte[max];
@@ -126,9 +142,11 @@ public class ReachabilityTests(ITestOutputHelper output)
         var skipPairs = 0;
         var failures = new List<Failure>();
         var smallestWindow = int.MaxValue;
-        var h = (double)FixedStepClock.StepSeconds;
+        var h = dt;
+        // Exactly SweepStepCap at the fixed step.
+        var stepCap = (int)Math.Round(SweepStepCap * ((double)FixedStepClock.StepSeconds / dt));
         var step = 0;
-        for (; step < SweepStepCap && checkedCount < count; step++)
+        for (; step < stepCap && checkedCount < count; step++)
         {
             if (live)
             {
@@ -188,12 +206,12 @@ public class ReachabilityTests(ITestOutputHelper output)
                     var tSlot = ramp.ArrivalTime(clock, builder.PlatformRight[slot] - runnerX());
                     var s1 = ramp.Speed(tSlot);
                     var s2 = ramp.Speed(tSlot + 1.5);
-                    var plan = checker.Search(RunnerStart.RunningOn(builder, slot, x, s1), _ => s1, next, 2);
+                    var plan = checker.Search(RunnerStart.RunningOn(builder, slot, x, s1), _ => s1, next, minWindow);
                     // At the speed 1.5 s later only whether some hold lands with its window matters, so that search
                     // stops at the first plan (same null-ness as the full search; its window is not counted below).
                     var later = plan is null
                         ? null
-                        : checker.Search(RunnerStart.RunningOn(builder, slot, x, s2), _ => s2, next, 2,
+                        : checker.Search(RunnerStart.RunningOn(builder, slot, x, s2), _ => s2, next, minWindow,
                             firstPlan: true);
                     if (plan is null || later is null)
                     {
@@ -266,7 +284,7 @@ public class ReachabilityTests(ITestOutputHelper output)
 
     // Sweeps the three seeds and sums them.
     private static SeedsResult SweepSeeds(string name, Tuning tuning, bool live, double t0, int count,
-        PlannerFactory? planner)
+        PlannerFactory? planner, double dt = FixedStepClock.StepSeconds)
     {
         var all = new List<Failure>();
         var smallest = int.MaxValue;
@@ -274,7 +292,7 @@ public class ReachabilityTests(ITestOutputHelper output)
         var skipPairs = 0;
         foreach (var seed in Seeds)
         {
-            var r = Sweep(tuning, seed, count, live, t0, planner);
+            var r = Sweep(tuning, seed, count, live, t0, planner, dt);
             Assert.True(r.Checked == count, $"{name} seed {seed}: only {r.Checked} platforms in {r.Steps} steps");
             all.AddRange(r.Failures);
             smallest = Math.Min(smallest, r.SmallestWindow);
@@ -309,36 +327,163 @@ public class ReachabilityTests(ITestOutputHelper output)
 
     // Runs the sweep on the three seeds, prints the result, and returns it.
     private SeedsResult RunSeeds(string name, Tuning tuning, bool live, double t0, int count = Platforms,
-        PlannerFactory? planner = null)
+        PlannerFactory? planner = null, double dt = FixedStepClock.StepSeconds)
     {
-        var r = SweepSeeds(name, tuning, live, t0, count, planner);
+        var r = SweepSeeds(name, tuning, live, t0, count, planner, dt);
         Print(name, r, count);
         return r;
     }
 
     // The operator's rule for a ramped sweep (2026-11-11): every failure outside the known skip-island class fails
     // the test; that class fails it only above 3 × Original's rate on the same seeds and platform count, taken per
-    // skip pair built (see SkipIslandMissRateFactor).
-    private void AssertRampRule(string name, SeedsResult r, int count)
+    // skip pair built (see SkipIslandMissRateFactor). With originalPrefix, Original's baseline is its first
+    // originalPrefix platforms per seed at dt 1/60 (see SkipIslandRateRule).
+    private void AssertRampRule(string name, SeedsResult r, int count, int? originalPrefix = null)
     {
         var other = r.Failures.Where(f => !SkipIslandMiss(f)).ToList();
         Assert.True(other.Count == 0,
             $"{name}: {other.Count} unreachable platforms; first: " +
             string.Join("; ", other.Take(5).Select(f => f.ToString())));
 
+        var (holds, message) = SkipIslandRateRule(name, r, count, originalPrefix);
+        Assert.True(holds, message);
+    }
+
+    // The rate half of the ramp rule: prints the line and returns whether the rate is within the bound, with the
+    // message a failed assert gives. Against all of OriginalRun, or with originalPrefix against its first
+    // originalPrefix platforms per seed: Original's misses there are counted exactly (by index), its skip pairs are
+    // OriginalRun's total scaled by originalPrefix / Platforms (the sweep counts skip pairs per seed, not per index;
+    // Original's skip chance is constant at difficulty 0.3, so a proportional share is the estimate).
+    private (bool Holds, string Message) SkipIslandRateRule(string name, SeedsResult r, int count, int? originalPrefix)
+    {
         var original = OriginalRun.Value;
-        var originalMisses = original.Failures.Count(SkipIslandMiss);
         var misses = r.Failures.Count(SkipIslandMiss);
-        var originalRate = (double)originalMisses / Math.Max(1, original.SkipPairs);
         var rate = (double)misses / Math.Max(1, r.SkipPairs);
+        int originalMisses;
+        double originalPairs;
+        string originalName;
+        string originalPairsText;
+        string perPlatform;
+        if (originalPrefix is { } prefix)
+        {
+            originalMisses = original.Failures.Count(f => SkipIslandMiss(f) && f.Index < prefix);
+            originalPairs = original.SkipPairs * prefix / (double)Platforms;
+            originalName = $"Original's (dt 1/60, first {prefix} platforms per seed)";
+            originalPairsText = $"{originalPairs:F1} (scaled from {original.SkipPairs} in {Platforms} per seed)";
+            perPlatform = $"per platform {misses} in {count} per seed against 3 × {originalMisses} in {prefix} per " +
+                          $"seed, scaled = {3.0 * originalMisses * count / prefix:F1}";
+        }
+        else
+        {
+            originalMisses = original.Failures.Count(SkipIslandMiss);
+            originalPairs = original.SkipPairs;
+            originalName = "Original's";
+            originalPairsText = original.SkipPairs.ToString();
+            perPlatform = $"per platform {misses} in {count} per seed against 3 × {originalMisses} in {Platforms} per " +
+                          $"seed, scaled = {3.0 * originalMisses * count / Platforms:F1}";
+        }
+
+        var originalRate = originalMisses / Math.Max(1.0, originalPairs);
         output.WriteLine(
-            $"{name}: skip-island misses {misses} in {r.SkipPairs} skip pairs ({rate:P2}) against Original's " +
-            $"{originalMisses} in {original.SkipPairs} ({originalRate:P2}); bound {SkipIslandMissRateFactor} × " +
-            $"= {SkipIslandMissRateFactor * originalRate:P2}; per platform {misses} in {count} per seed against 3 × " +
-            $"{originalMisses} in {Platforms} per seed, scaled = {3.0 * originalMisses * count / Platforms:F1}");
-        Assert.True(rate <= SkipIslandMissRateFactor * originalRate,
+            $"{name}: skip-island misses {misses} in {r.SkipPairs} skip pairs ({rate:P2}) against {originalName} " +
+            $"{originalMisses} in {originalPairsText} ({originalRate:P2}); bound {SkipIslandMissRateFactor} × " +
+            $"= {SkipIslandMissRateFactor * originalRate:P2}; {perPlatform}");
+        return (rate <= SkipIslandMissRateFactor * originalRate,
             $"{name}: skip-island misses {misses} in {r.SkipPairs} skip pairs ({rate:P2}) exceed " +
-            $"{SkipIslandMissRateFactor} × Original's {originalMisses} in {original.SkipPairs} ({originalRate:P2})");
+            $"{SkipIslandMissRateFactor} × {originalName} {originalMisses} in {originalPairsText} ({originalRate:P2})");
+    }
+
+    // Report only: prints whether the ramp rule (as Default_At144_RampRule asserts it) would hold.
+    private bool RampRuleWouldHold(string name, SeedsResult r, int count, int originalPrefix)
+    {
+        var other = r.Failures.Count(f => !SkipIslandMiss(f));
+        var (rateHolds, _) = SkipIslandRateRule(name, r, count, originalPrefix);
+        var holds = other == 0 && rateHolds;
+        output.WriteLine(
+            $"{name}: the 1/144 ramp rule {(holds ? "would hold" : "would NOT hold")} ({other} failures outside the " +
+            $"skip-island class; skip-island rate {(rateHolds ? "within" : "above")} the bound); report only");
+        return holds;
+    }
+
+    // Report only: prints whether Original's 1/144 rule (as Original_At144_NoNewFailures asserts it) would hold.
+    private bool OriginalRuleWouldHold(string name, SeedsResult r)
+    {
+        var other = r.Failures.Count(f => !SkipIslandMiss(f));
+        var unknown = r.Failures.Where(SkipIslandMiss)
+            .Where(f => !OriginalKnownSkipIslandMisses.Contains((f.Seed, f.Index))).ToList();
+        var holds = other == 0 && unknown.Count == 0;
+        output.WriteLine(
+            $"{name}: the 1/144 Original rule {(holds ? "would hold" : "would NOT hold")} ({other} failures outside " +
+            $"the skip-island class; {unknown.Count} skip-island misses not among the five pinned" +
+            (unknown.Count == 0 ? "" : ": " + string.Join(", ", unknown.Select(f => $"seed {f.Seed} #{f.Index}"))) +
+            "); report only");
+        return holds;
+    }
+
+    // Prints Original at dt 1/60 (the shared OriginalRun) on its first `prefix` platforms per seed, for a shorter sweep
+    // to be read against.
+    private void PrintOriginalPrefix(int prefix)
+    {
+        var original = OriginalRun.Value;
+        var other = original.Failures.Count(f => !SkipIslandMiss(f) && f.Index < prefix);
+        var misses = original.Failures.Where(f => SkipIslandMiss(f) && f.Index < prefix).ToList();
+        output.WriteLine(
+            $"Original at dt 1/60, first {prefix} platforms per seed: {other} failures, {misses.Count} skip-island " +
+            $"misses ({string.Join(", ", misses.Select(f => $"seed {f.Seed} #{f.Index}"))}) in about " +
+            $"{original.SkipPairs * prefix / (double)Platforms:F1} skip pairs (scaled from {original.SkipPairs} in " +
+            $"{Platforms} per seed)");
+    }
+
+    // Runs RunSeeds under a stopwatch and prints its time.
+    private SeedsResult TimedRunSeeds(string name, Tuning tuning, int count, double dt)
+    {
+        var watch = Stopwatch.StartNew();
+        var r = RunSeeds(name, tuning, true, 0.0, count, dt: dt);
+        output.WriteLine($"{name}: {watch.Elapsed.TotalSeconds:F1} s (the sweep alone)");
+        return r;
+    }
+
+    [Fact]
+    public void Original_At144_NoNewFailures()
+    {
+        const string name = "Original at dt 1/144";
+        var r = TimedRunSeeds(name, Tuning.Original, At144OriginalPlatforms, Dt144);
+        var other = r.Failures.Where(f => !SkipIslandMiss(f)).ToList();
+        Assert.True(other.Count == 0,
+            $"{name}: {other.Count} unreachable platforms outside the skip-island class; first: " +
+            string.Join("; ", other.Take(5).Select(f => f.ToString())));
+        // Fewer than the five pinned is fine (and at 2000 per seed (3, 2068) and (3, 3651) lie beyond the sample).
+        Assert.All(r.Failures.Where(SkipIslandMiss),
+            f => Assert.True(OriginalKnownSkipIslandMisses.Contains((f.Seed, f.Index)),
+                $"{name}: a skip-island miss not among Original's five pinned: {f}"));
+    }
+
+    [Fact]
+    public void Default_At144_RampRule()
+    {
+        const string name = "Default live from t 0 at dt 1/144";
+        var r = TimedRunSeeds(name, Tuning.Default, ShortPlatforms, Dt144);
+        AssertRampRule(name, r, ShortPlatforms, originalPrefix: ShortPlatforms);
+    }
+
+    [Fact]
+    public void Original_At30_Report()
+    {
+        // Report only (the ticket: assert only if the 1/144 rules hold; the first check pass shows whether they do).
+        const string name = "Original at dt 1/30";
+        var r = TimedRunSeeds(name, Tuning.Original, ShortPlatforms, Dt30);
+        PrintOriginalPrefix(ShortPlatforms);
+        OriginalRuleWouldHold(name, r);
+    }
+
+    [Fact]
+    public void Default_At30_Report()
+    {
+        // Report only, as Original_At30_Report.
+        const string name = "Default live from t 0 at dt 1/30";
+        var r = TimedRunSeeds(name, Tuning.Default, ShortPlatforms, Dt30);
+        PrintOriginalPrefix(ShortPlatforms);
+        RampRuleWouldHold(name, r, ShortPlatforms, ShortPlatforms);
     }
 
     [Fact]
