@@ -79,6 +79,8 @@ public sealed class RunnyApp : IApplication
     // Read once: FrameCapture uses it, and Configure uses it to turn vsync off while capturing.
     private readonly CaptureSettings _captureSettings = CaptureSettings.FromEnvironment();
     private readonly FrameCapture _capture;
+    // RUNNY_GRAPHICS_API, read once: the API Configure asks yak2d for (only for checking the OpenGL path; not check mode).
+    private readonly GraphicsApi _graphicsApi = GraphicsApiSettings.FromEnvironment();
     // OutRT (800x600, Point sampler) is copied nearest-pixel into _prescaled (800N x 600N, Linear sampler), and
     // _prescaled is copied bilinear into the centred 4:3 _letterbox viewport of the window: "sharp bilinear". The
     // sampler used by a Copy is the source's.
@@ -107,7 +109,7 @@ public sealed class RunnyApp : IApplication
     }
 
     public StartupConfig Configure() =>
-        CreateStartupConfig(_captureSettings, UseVariableStep(_window, _captureSettings));
+        CreateStartupConfig(_captureSettings, UseVariableStep(_window, _captureSettings), _graphicsApi);
 
     /// <summary>
     /// Normal play runs the sim once per displayed frame with that frame's dt (<see cref="StepTime.Variable"/>); a
@@ -119,8 +121,10 @@ public sealed class RunnyApp : IApplication
     // The normal-play config (capture off, variable step).
     public static StartupConfig CreateStartupConfig() => CreateStartupConfig(CaptureSettings.Disabled, variableStep: true);
 
-    // Static so StartupConfigTests can check it without a window.
-    public static StartupConfig CreateStartupConfig(CaptureSettings capture, bool variableStep) => new()
+    // Static so StartupConfigTests can check it without a window. graphicsApi is RUNNY_GRAPHICS_API
+    // (GraphicsApiSettings); the default leaves the choice to yak2d.
+    public static StartupConfig CreateStartupConfig(
+        CaptureSettings capture, bool variableStep, GraphicsApi graphicsApi = GraphicsApi.SystemDefault) => new()
     {
         // Do not remove the update-period settings below. With UpdatePeriodType and
         // FixedOrSmallestUpdateTimeStepInSeconds left at their C# defaults, yak2d calls Update with
@@ -146,6 +150,7 @@ public sealed class RunnyApp : IApplication
         // Assets are linked into the output under assets/ by the csproj.
         TextureFolderRootName = TextureFolderRoot,
         FontFolder = FontFolder,
+        PreferredGraphicsApi = graphicsApi,
     };
 
     public void OnStartup()

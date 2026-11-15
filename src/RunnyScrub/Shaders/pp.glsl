@@ -31,16 +31,25 @@ layout(location = 0) out vec4 fragColor;
 // One state's colour: ppMax.frag:104-151 (and :176-223 for the next state).
 vec4 shade(vec2 uv, vec4 effects, vec4 mixColour)
 {
-    // Pixellate (ppMax.frag:104-111). The GL grid is anchored bottom-left and FTex is top-down: snap on 1 - v and
-    // flip back. dx, dy only inside the branch (Splash passes divisions 0 with pixellate off).
+    // Pixellate (ppMax.frag:104-111). The GL grid is anchored bottom-left. When YAK2D_TEXTURE_ROWS_BOTTOM_UP is 1 the
+    // uv is already bottom-up: snap on v. When it is 0 FTex is top-down: snap on 1 - v and flip back. dx, dy only
+    // inside the branch (Splash passes divisions 0 with pixellate off).
     if (effects.w > 0.5)
     {
         float dx = 1.0 / Params.y;
         float dy = 1.0 / Params.z;
+#if YAK2D_TEXTURE_ROWS_BOTTOM_UP
+        float vGl = uv.y;
+#else
         float vGl = 1.0 - uv.y;
+#endif
         int sx = int(uv.x / dx);
         int sy = int(vGl / dy);
+#if YAK2D_TEXTURE_ROWS_BOTTOM_UP
+        uv = vec2(float(sx) * dx, float(sy) * dy);
+#else
         uv = vec2(float(sx) * dx, 1.0 - float(sy) * dy);
+#endif
     }
 
     // yak2d binds CustomShader inputs with a Wrap sampler only; the JS buffers are CLAMP_TO_EDGE. After the snap, so a
@@ -83,7 +92,8 @@ void main()
     vec2 uv = FTex;
 
     // GAMEONLY shockwave (ppMax.frag:83-87), Params.w = uShockWave (ppMax.frag:52), 1 while a GAMEONLY wave is live.
-    // y negated for the top-down FTex (effects-fit section 1). CPU twin: RunnyScrub.Graphics.ShockwaveMath. The
+    // The JS adds y in bottom-up texture space: += when the rows are bottom-up (YAK2D_TEXTURE_ROWS_BOTTOM_UP 1), negated
+    // when FTex is top-down (0; effects-fit section 1). CPU twin (top-down): RunnyScrub.Graphics.ShockwaveMath. The
     // displaced uv is clamped inside shade, after the pixellate snap.
     if (Params.w > 0.5)
     {
@@ -91,7 +101,11 @@ void main()
         vec2 clamped = clamp(FTex, vec2(0.5 / 400.0, 0.5 / 300.0), vec2(1.0 - 0.5 / 400.0, 1.0 - 0.5 / 300.0));
         vec2 d = texture(sampler2D(Texture_Wave, Sampler_Wave), clamped).bg;
         uv.x += ((d.x * 2.0) - 1.0) * 0.01;
+#if YAK2D_TEXTURE_ROWS_BOTTOM_UP
+        uv.y += ((d.y * 2.0) - 1.0) * 0.01;
+#else
         uv.y -= ((d.y * 2.0) - 1.0) * 0.01;
+#endif
     }
 
     // AlphaModel.Correct: rgb is not re-multiplied by alpha. No clamp: the UNORM target clamps on write.

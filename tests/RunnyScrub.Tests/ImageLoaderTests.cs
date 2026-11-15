@@ -5,7 +5,7 @@ using RunnyScrub.Graphics;
 namespace RunnyScrub.Tests;
 
 /// <summary>
-/// Yak2D 1.2.3 loads images with StbImageSharp, and ImageSharp is not in the tree. The decode tests read real texture
+/// Yak2D 1.3.0 loads images with StbImageSharp, and ImageSharp is not in the tree. The decode tests read real texture
 /// bytes from the build output's asset layout; no GPU is needed.
 /// </summary>
 public class ImageLoaderTests
@@ -43,7 +43,7 @@ public class ImageLoaderTests
     }
 
     [Fact]
-    public void AppProjectAssets_PinYak2D123_AndHoldNoImageSharp()
+    public void AppProjectAssets_PinYak2D130_AndHoldNoImageSharp()
     {
         var libraries = ReadLibraries(Path.Combine(RepoRoot.Find(), "src", "RunnyScrub", "obj", "project.assets.json"));
 
@@ -53,7 +53,7 @@ public class ImageLoaderTests
     }
 
     [Fact]
-    public void TestProjectAssets_PinYak2D123_AndHoldNoImageSharp()
+    public void TestProjectAssets_PinYak2D130_AndHoldNoImageSharp()
     {
         var libraries = ReadLibraries(Path.Combine(RepoRoot.Find(), "tests", "RunnyScrub.Tests", "obj", "project.assets.json"));
 
@@ -61,7 +61,7 @@ public class ImageLoaderTests
         Assert.DoesNotContain(libraries, IsImageSharp);
     }
 
-    private const string Yak2DVersion = "1.2.3";
+    private const string Yak2DVersion = "1.3.0";
 
     private static readonly string[] Yak2DPackages =
     [
@@ -69,7 +69,7 @@ public class ImageLoaderTests
         "Yak2D.Input", "Yak2D.Internal", "Yak2D.Surface", "Yak2D.Utility",
     ];
 
-    // Each of the nine packages resolves at exactly 1.2.3 (e.g. "Yak2D.Api/1.2.3"), and no Yak2D or Yak2D.* library
+    // Each of the nine packages resolves at exactly 1.3.0 (e.g. "Yak2D.Api/1.3.0"), and no Yak2D or Yak2D.* library
     // resolves at any other version.
     private static void AssertYak2DPinned(string[] libraries)
     {

@@ -1,7 +1,7 @@
 # Runny Scrub
 
 A port of the browser game at runnyscrub.com (hand-rolled JS/WebGL, kept unmodified in `runnyscrub.com/`) to a C#
-desktop app on [Yak2D](https://www.nuget.org/packages/Yak2D) 1.2.3 with MiniAudioEx audio. Linux only, runs
+desktop app on [Yak2D](https://www.nuget.org/packages/Yak2D) 1.3.0 with MiniAudioEx audio. Linux only, runs
 offline, framework-dependent (.NET 10).
 
 ## Commands
@@ -38,6 +38,7 @@ All switches are environment variables, read once at start.
 | `RUNNY_AUTOCLICK_TICKS` | Comma-separated ticks on which a left release is reported at the window centre. |
 | `RUNNY_INPUT_SCRIPT` | Scripted mouse track, comma-separated `tick:press`, `tick:release` or `tick:move=X/Y` (game pixels, top-left), e.g. `791:move=780/270,800:press,860:release`. |
 | `RUNNY_TUNING` | Exactly `original`: play with the Original tuning (today's look and lightning, bit for bit) and skip `runny-tuning.json`, for side-by-side comparison. Anything else is ignored. See [docs/tuning.md](docs/tuning.md). |
+| `RUNNY_GRAPHICS_API` | Exactly `Vulkan` or `OpenGL`: the graphics API yak2d asks for (`StartupConfig.PreferredGraphicsApi`). Unset or anything else: the system default. Only for checking the OpenGL path; it is not a check run and does not change the tuning. |
 
 Example (from `/`, which also proves the working-directory fix):
 

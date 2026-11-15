@@ -20,8 +20,13 @@ void main()
     vec2 d = texture(sampler2D(Texture_Gradient, Sampler_Gradient), gradUv).bg;
     vec2 uv = FTex;
     uv.x += ((d.x * 2.0) - 1.0) * 0.01;
-    // y negated: the JS adds in GL's bottom-up texture space, FTex is top-down.
+    // The JS adds in GL's bottom-up texture space: += when the rows are bottom-up (YAK2D_TEXTURE_ROWS_BOTTOM_UP 1),
+    // negated when FTex is top-down (0).
+#if YAK2D_TEXTURE_ROWS_BOTTOM_UP
+    uv.y += ((d.y * 2.0) - 1.0) * 0.01;
+#else
     uv.y -= ((d.y * 2.0) - 1.0) * 0.01;
+#endif
     // +-0.01 is 8 px past the edge with the Wrap sampler: clamp the displaced uv with the 800x600 half texel.
     uv = clamp(uv, vec2(0.5 / 800.0, 0.5 / 600.0), vec2(1.0 - 0.5 / 800.0, 1.0 - 0.5 / 600.0));
     fragColor = texture(sampler2D(Texture_Source, Sampler_Source), uv);

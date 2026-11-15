@@ -123,6 +123,41 @@ public class StartupConfigTests
         Assert.Equal(reference.FontFolder, variable.FontFolder);
     }
 
+    [Theory]
+    [InlineData("OpenGL", GraphicsApi.OpenGL)]
+    [InlineData("Vulkan", GraphicsApi.Vulkan)]
+    [InlineData(" OpenGL ", GraphicsApi.OpenGL)]
+    [InlineData("", GraphicsApi.SystemDefault)]
+    [InlineData("opengl", GraphicsApi.SystemDefault)]
+    [InlineData("opengl2", GraphicsApi.SystemDefault)]
+    [InlineData("DirectX", GraphicsApi.SystemDefault)]
+    public void GraphicsApi_FromRunnyGraphicsApi_SetsPreferredGraphicsApi(string value, GraphicsApi expected)
+    {
+        var api = GraphicsApiSettings.Parse(new System.Collections.Hashtable { [GraphicsApiSettings.Key] = value });
+        Assert.Equal(expected, api);
+        Assert.Equal(expected, RunnyApp.CreateStartupConfig(CaptureSettings.Disabled, false, api).PreferredGraphicsApi);
+        Assert.Equal(expected, RunnyApp.CreateStartupConfig(CaptureSettings.Disabled, true, api).PreferredGraphicsApi);
+    }
+
+    [Fact]
+    public void GraphicsApi_UnsetIsSystemDefault_AndIsNotCheckMode()
+    {
+        Assert.Equal("RUNNY_GRAPHICS_API", GraphicsApiSettings.Key);
+        Assert.Equal(GraphicsApi.SystemDefault, GraphicsApiSettings.Parse(new System.Collections.Hashtable()));
+        Assert.Equal(GraphicsApi.SystemDefault, RunnyApp.CreateStartupConfig().PreferredGraphicsApi);
+        Assert.Equal(
+            GraphicsApi.SystemDefault,
+            RunnyApp.CreateStartupConfig(CaptureSettings.Disabled, variableStep: false).PreferredGraphicsApi);
+
+        // Setting it alone is not a check run: the window is normal and normal play keeps the variable step.
+        foreach (var value in new[] { "OpenGL", "Vulkan" })
+        {
+            var window = WindowSettings.Parse(new System.Collections.Hashtable { [GraphicsApiSettings.Key] = value });
+            Assert.False(window.CheckMode);
+            Assert.True(RunnyApp.UseVariableStep(window, CaptureSettings.Disabled));
+        }
+    }
+
     [Fact]
     public void WindowAndAssetSettings()
     {

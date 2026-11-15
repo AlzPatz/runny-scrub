@@ -40,8 +40,16 @@ void main()
     // yak2d binds CustomShader inputs with a Wrap sampler only; the JS buffers are CLAMP_TO_EDGE.
     vec2 uv = clamp(FTex, vec2(0.5 / 800.0, 0.5 / 600.0), vec2(1.0 - 0.5 / 800.0, 1.0 - 0.5 / 600.0));
 
-    // frag:33. FTex is top-down: v = 0 is the image's top row, which the JS samples at vTexCoord.y = 1.
+    // frag:33. FTex follows the texture's memory rows: it is top-down (v = 0 is the image's top row, which the JS
+    // samples at vTexCoord.y = 1) only when YAK2D_TEXTURE_ROWS_BOTTOM_UP is 0 (Vulkan), and bottom-up when it is 1
+    // (OpenGL). The source is a render target stored the same way, so it is sampled at uv from FTex on both.
     vec4 col = texture(sampler2D(Texture_Source, Sampler_Source), uv);
+
+    // The top-down screen v (0 = the top row) on both APIs, for the mask and the lighting below.
+    float vDown = FTex.y;
+#if YAK2D_TEXTURE_ROWS_BOTTOM_UP
+    vDown = 1.0 - FTex.y;
+#endif
 
     // frag:36-38: brighten.
     if (Toggles.y > 0.5)
@@ -50,13 +58,16 @@ void main()
     }
 
     // frag:41-45: shadow mask, at the JS's tiled coordinate (bottom-up vTexCoord.y = 1 - v). The JS uploads the mask
-    // with UNPACK_FLIP_Y_WEBGL (graphics.js:357) and yak2d loads it top-down, so flip the mask v to hit the same PNG
-    // row. The mask is 64x16 POT: it tiles (Wrap), so its coordinate is not clamped (Q19 withdrawn).
+    // with UNPACK_FLIP_Y_WEBGL (graphics.js:357). When YAK2D_TEXTURE_ROWS_BOTTOM_UP is 0 the file-loaded mask is
+    // stored top-down, so flip the mask v to hit the same PNG row; when it is 1 (OpenGL) the mask is stored bottom-up
+    // too and needs no flip. The mask is 64x16 POT: it tiles (Wrap), so its coordinate is not clamped (Q19 withdrawn).
     if (Toggles.x > 0.5)
     {
-        float vGl = 1.0 - FTex.y;
+        float vGl = 1.0 - vDown;
         vec2 maskTex = Params.z * vec2(FTex.x * tcSmScalar_x, vGl * tcSmScalar_y);
+#if !YAK2D_TEXTURE_ROWS_BOTTOM_UP
         maskTex.y = 1.0 - maskTex.y;
+#endif
         float neg = 1.0 - Params.y;
         col *= neg;
         col += Params.y * texture(sampler2D(Texture_ShadowMask, Sampler_ShadowMask), maskTex);
@@ -67,7 +78,7 @@ void main()
     {
         // The mesh point for this texture coordinate (graphics.js:1970-1986): u is the corner-remapped frac_x.
         float H = -Mesh.x + (FTex.x * Mesh.y);
-        float V = HalfPi - Mesh.x + (FTex.y * Mesh.y);
+        float V = HalfPi - Mesh.x + (vDown * Mesh.y);
         float sinV = sin(V);
         vec3 surface = vec3(sinV * sin(H) * Scale.x, cos(V) * Scale.y, sinV * cos(H) * Mesh.w);
 
