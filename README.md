@@ -2,6 +2,8 @@
 
 [A jump only (idea was touch the phone screen) infinite runner without much content but i liked the rain. 2013-15 ish?]
 
+The slopness:
+
 A port of the browser game at runnyscrub.com (hand-rolled JS/WebGL, kept unmodified in `runnyscrub.com/`) to a C#
 desktop app on [Yak2D](https://www.nuget.org/packages/Yak2D) 1.3.0 with MiniAudioEx audio. Linux only, runs
 offline, framework-dependent (.NET 10).
