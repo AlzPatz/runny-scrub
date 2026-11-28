@@ -9,7 +9,7 @@ Typed by hand, designed by brain... old school.
 
 Originally for web / phone screens and one button / touch input method (boring).
 
-Old source kept unmodified in `runnyscrub.com/`) to a C#
+Old source kept unmodified in `runnyscrub.com/`) then ported to C#
 
 ## What it is
 
