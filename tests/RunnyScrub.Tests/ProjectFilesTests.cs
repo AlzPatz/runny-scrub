@@ -132,10 +132,10 @@ public class ProjectFilesTests
     }
 
     [Fact]
-    public void Readme_HoldsCommandsAndEverySwitch()
+    public void Developing_HoldsCommandsAndEverySwitch()
     {
         var root = RepoRoot.Find();
-        var readme = File.ReadAllText(Path.Combine(root, "README.md"));
+        var readme = File.ReadAllText(Path.Combine(root, "docs", "DEVELOPING.md"));
 
         foreach (var required in new[]
                  {
@@ -165,10 +165,10 @@ public class ProjectFilesTests
     }
 
     [Fact]
-    public void Readme_ListsEveryQNumberCitedInSource()
+    public void Developing_ListsEveryQNumberCitedInSource()
     {
         var root = RepoRoot.Find();
-        var readme = File.ReadAllText(Path.Combine(root, "README.md"));
+        var readme = File.ReadAllText(Path.Combine(root, "docs", "DEVELOPING.md"));
         var lines = readme.Replace("\r\n", "\n").Split('\n');
 
         Assert.Contains("## Porting notes (the Q list)", lines);
@@ -191,10 +191,10 @@ public class ProjectFilesTests
     }
 
     [Fact]
-    public void Readme_HoldsReleaseAndScoreLocation()
+    public void Developing_HoldsReleaseAndScoreLocation()
     {
         var root = RepoRoot.Find();
-        var readme = File.ReadAllText(Path.Combine(root, "README.md"));
+        var readme = File.ReadAllText(Path.Combine(root, "docs", "DEVELOPING.md"));
         foreach (var required in new[]
                  {
                      "bash packaging/publish.sh", "install-desktop.sh", "runny-scrub", "scores.json",
