@@ -2,7 +2,7 @@
 
 A port of an approx 2013-2015 infinite runner in JS/WebGL. Original website was: runnyscrub.com.
 
-Desktop app on [Yak2D](https://www.nuget.org/packages/Yak2D) 1.3.0 with MiniAudioEx audio. Linux only, runs
+Desktop app on [Yak2D](https://www.nuget.org/packages/Yak2D) 1.3.0. Linux only, runs
 offline, framework-dependent (.NET 10).
 
 Typed by hand, designed by brain lol.
