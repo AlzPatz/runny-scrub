@@ -25,9 +25,3 @@ leaves it. Nothing is remembered between runs.
 
 The game is played with the left mouse button (its release and holding it down) or Space; the menus, including the
 on-screen keyboard of the name entry, are clicked with the mouse. Touch is not supported. Space on each screen:
-
-## Release
-
-```
-bash packaging/publish.sh [outdir]
-``'
