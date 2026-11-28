@@ -5,13 +5,11 @@ A port of an approx 2013-2015 infinite runner in JS/WebGL. Original website was:
 Desktop app on [Yak2D](https://www.nuget.org/packages/Yak2D) 1.3.0. Linux only, runs
 offline, framework-dependent (.NET 10).
 
-Typed by hand, designed by brain lol.
+Typed by hand, designed by brain... old school.
 
 Originally for web / phone screens and one button / touch input method (boring).
 
 Old source kept unmodified in `runnyscrub.com/`) to a C#
-
-Game has no sound.
 
 ## What it is
 
